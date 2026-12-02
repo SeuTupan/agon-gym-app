@@ -9,6 +9,7 @@ import {
   LogOut,
   Moon,
   RefreshCw,
+  Ruler,
   ShieldCheck,
   Sun,
 } from 'lucide-react-native';
@@ -105,6 +106,41 @@ export default function ProfileScreen() {
               : 'Modo Local Offline · dados salvos no dispositivo'}
           </AgonText>
         </View>
+      </SurfaceCard>
+
+      {/* Measurements & Admin Shortcuts */}
+      <SurfaceCard radius={radii.xl} padding={spacing.lg} style={styles.themeCard}>
+        <AgonText variant="eyebrow" tone="secondary">
+          EVOLUÇÃO CORPORAL & GESTÃO
+        </AgonText>
+        <TactileButton
+          variant="secondary"
+          label="Medidas Corporais & Fotos Privadas"
+          borderRadius={innerRadius}
+          leftIcon={
+            <Ruler
+              size={16}
+              strokeWidth={opticalOffsets.iconStrokeWidth}
+              color={theme.brand.cobalt}
+            />
+          }
+          onPress={() => router.push('/measurements')}
+        />
+        {isAdmin ? (
+          <TactileButton
+            variant="primary"
+            label="Abrir Painel do Admin"
+            borderRadius={innerRadius}
+            leftIcon={
+              <ShieldCheck
+                size={16}
+                strokeWidth={opticalOffsets.iconStrokeWidth}
+                color={theme.ink.onCobalt}
+              />
+            }
+            onPress={() => router.push('/admin')}
+          />
+        ) : null}
       </SurfaceCard>
 
       {/* Offline-First Sync Card */}

@@ -6,7 +6,9 @@ import {
   OFFICIAL_ROUTINE_EXERCISES,
   OFFICIAL_TEMPLATE_ROUTINES,
 } from '@/domain/officialSeed';
+import { calculateE1RM } from '@/domain/strengthMath';
 import type {
+  BodyMeasurement,
   Exercise,
   LoadUnit,
   MuscleSlug,
@@ -1021,4 +1023,361 @@ export function getWorkoutSessionDetails(
   }));
 
   return { session, sets };
+}
+
+export function getLocalSessionsForChronicle(
+  userId?: string | null
+): WorkoutSession[] {
+  initializeLocalDatabase();
+  const db = getDb();
+
+  const cutoff = new Date(Date.now() - 365 * 86_400_000).toISOString();
+  const rows = userId
+    ? db.getAllSync<RawSessionDetailRow>(
+        `SELECT * FROM local_workout_sessions
+         WHERE user_id = ? AND ended_at IS NOT NULL AND started_at >= ?
+         ORDER BY started_at DESC`,
+        [userId, cutoff]
+      )
+    : db.getAllSync<RawSessionDetailRow>(
+        `SELECT * FROM local_workout_sessions
+         WHERE ended_at IS NOT NULL AND started_at >= ?
+         ORDER BY started_at DESC`,
+        [cutoff]
+      );
+
+  return rows.map((row) => ({
+    id: row.id,
+    userId: row.user_id,
+    routineId: row.routine_id,
+    routineNameSnapshot: row.routine_name_snapshot,
+    routineCodeSnapshot: row.routine_code_snapshot,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+    durationSeconds: row.duration_seconds,
+    totalVolumeKg: row.total_volume_kg,
+    totalValidSets: row.total_valid_sets,
+    prCount: row.pr_count,
+    notes: row.notes,
+    isRecoveryShield: row.is_recovery_shield === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }));
+}
+
+export interface MuscleVolumeEntry {
+  muscle: MuscleSlug;
+  validSets: number;
+}
+
+export function getLocalWeeklyMuscleVolume(
+  userId?: string | null
+): MuscleVolumeEntry[] {
+  initializeLocalDatabase();
+  const db = getDb();
+  const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
+
+  const rows = userId
+    ? db.getAllSync<{ exercise_id: string }>(
+        `SELECT ws.exercise_id
+         FROM local_workout_sets ws
+         INNER JOIN local_workout_sessions s ON s.id = ws.session_id
+         WHERE s.user_id = ? AND s.ended_at IS NOT NULL AND s.started_at >= ?
+           AND ws.set_type != 'W' AND ws.reps > 0`,
+        [userId, since]
+      )
+    : db.getAllSync<{ exercise_id: string }>(
+        `SELECT ws.exercise_id
+         FROM local_workout_sets ws
+         INNER JOIN local_workout_sessions s ON s.id = ws.session_id
+         WHERE s.ended_at IS NOT NULL AND s.started_at >= ?
+           AND ws.set_type != 'W' AND ws.reps > 0`,
+        [since]
+      );
+
+  const exercisesById = new Map<string, Exercise>(
+    getLocalExercises().map((e) => [e.id, e])
+  );
+  const counts = new Map<MuscleSlug, number>();
+
+  for (const row of rows) {
+    const ex = exercisesById.get(row.exercise_id);
+    if (!ex) continue;
+    for (const m of ex.primaryMuscles) {
+      counts.set(m, (counts.get(m) ?? 0) + 1);
+    }
+    for (const m of ex.secondaryMuscles) {
+      counts.set(m, (counts.get(m) ?? 0) + 0.5);
+    }
+  }
+
+  return Array.from(counts.entries())
+    .map(([muscle, val]) => ({
+      muscle,
+      validSets: Math.round(val * 10) / 10,
+    }))
+    .sort((a, b) => b.validSets - a.validSets);
+}
+
+export interface ExerciseEvolutionPoint {
+  dateIso: string;
+  maxLoad: number;
+  loadUnit: LoadUnit;
+  bestE1rm: number;
+  bestReps: number;
+  isPr: boolean;
+}
+
+export function getLocalExerciseEvolution(
+  exerciseId: string,
+  userId?: string | null
+): ExerciseEvolutionPoint[] {
+  initializeLocalDatabase();
+  const db = getDb();
+
+  const rows = userId
+    ? db.getAllSync<{
+        session_id: string;
+        started_at: string;
+        load_value: number;
+        load_unit: string;
+        reps: number;
+        is_pr: number;
+      }>(
+        `SELECT ws.session_id, s.started_at, ws.load_value, ws.load_unit, ws.reps, ws.is_pr
+         FROM local_workout_sets ws
+         INNER JOIN local_workout_sessions s ON s.id = ws.session_id
+         WHERE ws.exercise_id = ? AND s.user_id = ? AND s.ended_at IS NOT NULL
+           AND ws.set_type != 'W' AND ws.reps > 0
+         ORDER BY s.started_at ASC`,
+        [exerciseId, userId]
+      )
+    : db.getAllSync<{
+        session_id: string;
+        started_at: string;
+        load_value: number;
+        load_unit: string;
+        reps: number;
+        is_pr: number;
+      }>(
+        `SELECT ws.session_id, s.started_at, ws.load_value, ws.load_unit, ws.reps, ws.is_pr
+         FROM local_workout_sets ws
+         INNER JOIN local_workout_sessions s ON s.id = ws.session_id
+         WHERE ws.exercise_id = ? AND s.ended_at IS NOT NULL
+           AND ws.set_type != 'W' AND ws.reps > 0
+         ORDER BY s.started_at ASC`,
+        [exerciseId]
+      );
+
+  const bySession = new Map<string, ExerciseEvolutionPoint>();
+  for (const r of rows) {
+    const e1rm = calculateE1RM(r.load_value, r.reps);
+    const existing = bySession.get(r.session_id);
+    if (!existing) {
+      bySession.set(r.session_id, {
+        dateIso: r.started_at,
+        maxLoad: r.load_value,
+        loadUnit: r.load_unit as LoadUnit,
+        bestE1rm: e1rm,
+        bestReps: r.reps,
+        isPr: r.is_pr === 1,
+      });
+    } else {
+      if (r.load_value > existing.maxLoad) existing.maxLoad = r.load_value;
+      if (e1rm > existing.bestE1rm) {
+        existing.bestE1rm = e1rm;
+        existing.bestReps = r.reps;
+      }
+      if (r.is_pr === 1) existing.isPr = true;
+    }
+  }
+
+  return Array.from(bySession.values()).slice(-16);
+}
+
+export interface PrMuralEntry {
+  exerciseId: string;
+  exerciseNamePt: string;
+  bestLoad: number;
+  loadUnit: LoadUnit;
+  bestReps: number;
+  bestE1rm: number;
+  achievedAt: string;
+}
+
+export function getLocalPrMural(userId?: string | null): PrMuralEntry[] {
+  initializeLocalDatabase();
+  const db = getDb();
+
+  const rows = userId
+    ? db.getAllSync<{
+        exercise_id: string;
+        load_value: number;
+        load_unit: string;
+        reps: number;
+        completed_at: string;
+      }>(
+        `SELECT ws.exercise_id, ws.load_value, ws.load_unit, ws.reps, ws.completed_at
+         FROM local_workout_sets ws
+         INNER JOIN local_workout_sessions s ON s.id = ws.session_id
+         WHERE s.user_id = ? AND s.ended_at IS NOT NULL
+           AND ws.set_type != 'W' AND ws.reps > 0 AND ws.load_value > 0`,
+        [userId]
+      )
+    : db.getAllSync<{
+        exercise_id: string;
+        load_value: number;
+        load_unit: string;
+        reps: number;
+        completed_at: string;
+      }>(
+        `SELECT ws.exercise_id, ws.load_value, ws.load_unit, ws.reps, ws.completed_at
+         FROM local_workout_sets ws
+         INNER JOIN local_workout_sessions s ON s.id = ws.session_id
+         WHERE s.ended_at IS NOT NULL
+           AND ws.set_type != 'W' AND ws.reps > 0 AND ws.load_value > 0`
+      );
+
+  const exercisesById = new Map<string, Exercise>(
+    getLocalExercises().map((e) => [e.id, e])
+  );
+  const bestByExercise = new Map<string, PrMuralEntry>();
+
+  for (const r of rows) {
+    const e1rm = calculateE1RM(r.load_value, r.reps);
+    const existing = bestByExercise.get(r.exercise_id);
+    if (!existing || e1rm > existing.bestE1rm) {
+      bestByExercise.set(r.exercise_id, {
+        exerciseId: r.exercise_id,
+        exerciseNamePt:
+          exercisesById.get(r.exercise_id)?.namePt ?? 'Exercício',
+        bestLoad: r.load_value,
+        loadUnit: r.load_unit as LoadUnit,
+        bestReps: r.reps,
+        bestE1rm: e1rm,
+        achievedAt: r.completed_at,
+      });
+    }
+  }
+
+  return Array.from(bestByExercise.values()).sort(
+    (a, b) => new Date(b.achievedAt).getTime() - new Date(a.achievedAt).getTime()
+  );
+}
+
+interface RawMeasurementRow {
+  id: string;
+  user_id: string;
+  measured_at: string;
+  weight_kg: number | null;
+  body_fat_pct: number | null;
+  chest_cm: number | null;
+  waist_cm: number | null;
+  arm_right_cm: number | null;
+  arm_left_cm: number | null;
+  thigh_right_cm: number | null;
+  thigh_left_cm: number | null;
+  calf_cm: number | null;
+  photo_storage_path: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export function getLocalBodyMeasurements(
+  userId?: string | null
+): BodyMeasurement[] {
+  initializeLocalDatabase();
+  const db = getDb();
+
+  const rows = userId
+    ? db.getAllSync<RawMeasurementRow>(
+        `SELECT * FROM local_body_measurements
+         WHERE user_id = ?
+         ORDER BY measured_at DESC, created_at DESC LIMIT 60`,
+        [userId]
+      )
+    : db.getAllSync<RawMeasurementRow>(
+        `SELECT * FROM local_body_measurements
+         ORDER BY measured_at DESC, created_at DESC LIMIT 60`
+      );
+
+  return rows.map((r) => ({
+    id: r.id,
+    userId: r.user_id,
+    measuredAt: r.measured_at,
+    weightKg: r.weight_kg,
+    bodyFatPct: r.body_fat_pct,
+    chestCm: r.chest_cm,
+    waistCm: r.waist_cm,
+    armRightCm: r.arm_right_cm,
+    armLeftCm: r.arm_left_cm,
+    thighRightCm: r.thigh_right_cm,
+    thighLeftCm: r.thigh_left_cm,
+    calfCm: r.calf_cm,
+    photoStoragePath: r.photo_storage_path,
+    notes: r.notes,
+    createdAt: r.created_at,
+  }));
+}
+
+export function saveLocalBodyMeasurement(
+  m: BodyMeasurement,
+  enqueueForRemoteSync = true
+): void {
+  initializeLocalDatabase();
+  const db = getDb();
+  db.withTransactionSync(() => {
+    db.runSync(
+      `INSERT OR REPLACE INTO local_body_measurements (
+        id, user_id, measured_at, weight_kg, body_fat_pct,
+        chest_cm, waist_cm, arm_right_cm, arm_left_cm,
+        thigh_right_cm, thigh_left_cm, calf_cm,
+        photo_storage_path, notes, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        m.id,
+        m.userId,
+        m.measuredAt,
+        m.weightKg,
+        m.bodyFatPct,
+        m.chestCm,
+        m.waistCm,
+        m.armRightCm,
+        m.armLeftCm,
+        m.thighRightCm,
+        m.thighLeftCm,
+        m.calfCm,
+        m.photoStoragePath,
+        m.notes,
+        m.createdAt,
+      ]
+    );
+
+    if (enqueueForRemoteSync) {
+      db.runSync(
+        `INSERT INTO sync_queue (table_name, operation, record_id, payload_json, attempts, created_at)
+         VALUES ('body_measurements', 'upsert', ?, ?, 0, ?)`,
+        [
+          m.id,
+          JSON.stringify({
+            id: m.id,
+            user_id: m.userId,
+            measured_at: m.measuredAt,
+            weight_kg: m.weightKg,
+            body_fat_pct: m.bodyFatPct,
+            chest_cm: m.chestCm,
+            waist_cm: m.waistCm,
+            arm_right_cm: m.armRightCm,
+            arm_left_cm: m.armLeftCm,
+            thigh_right_cm: m.thighRightCm,
+            thigh_left_cm: m.thighLeftCm,
+            calf_cm: m.calfCm,
+            photo_storage_path: m.photoStoragePath,
+            notes: m.notes,
+          }),
+          new Date().toISOString(),
+        ]
+      );
+    }
+  });
 }

@@ -24,6 +24,7 @@ export type AgonTextTone =
   | 'laurel'
   | 'onCobalt'
   | 'onTorch'
+  | 'onLaurel'
   | 'onDarkScrim';
 
 export interface AgonTextProps extends TextProps {
@@ -52,6 +53,7 @@ export function AgonText({
     laurel: theme.accent.laurel,
     onCobalt: theme.ink.onCobalt,
     onTorch: theme.ink.onTorch,
+    onLaurel: theme.ink.onLaurel,
     onDarkScrim: theme.ink.onDarkScrim,
   };
 

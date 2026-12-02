@@ -88,6 +88,12 @@ function RootNavigator() {
           name="workout/chronicle/[id]"
           options={{ headerShown: false }}
         />
+        <Stack.Screen name="measurements" options={{ headerShown: false }} />
+        <Stack.Screen name="admin/index" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="admin/member/[id]"
+          options={{ headerShown: false }}
+        />
       </Stack>
     </>
   );
