@@ -1,7 +1,18 @@
-import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { Flame, Play, Shield, SlidersHorizontal } from 'lucide-react-native';
+import {
+  ChevronDown,
+  ChevronUp,
+  CloudCheck,
+  CloudOff,
+  Flame,
+  Play,
+  Shield,
+  ShieldCheck,
+  SlidersHorizontal,
+} from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -11,47 +22,83 @@ import {
   SurfaceCard,
   TactileButton,
 } from '@/components/ui';
+import {
+  getLocalCompletedSessionDates,
+  getLocalRoutinesWithExercises,
+} from '@/data/localDb';
+import { computeWeeklyStreak } from '@/domain/streakEngine';
+import type { RoutineWithExercises } from '@/domain/types';
+import { useAuthStore } from '@/features/auth/authStore';
 import { odysseyAssets } from '@/theme/assets';
 import { useTheme } from '@/theme/ThemeProvider';
 import { opticalOffsets, radii, spacing } from '@/theme/tokens';
 
-const WEEK_STAMPS = [
-  { key: 'SEG', done: true, label: 'A' },
-  { key: 'TER', done: true, label: 'B' },
-  { key: 'QUI', done: false, label: 'A' },
-  { key: 'SEX', done: false, label: 'B' },
-] as const;
+const DAY_LABELS: Record<number, string> = {
+  1: 'Segunda',
+  2: 'Terça',
+  3: 'Quarta',
+  4: 'Quinta',
+  5: 'Sexta',
+  6: 'Sábado',
+  7: 'Domingo',
+};
 
-const ROUTINES_PREVIEW = [
-  {
-    id: 'routine-a',
-    code: 'TREINO A · ANTERIOR',
-    days: 'Segunda e Quinta',
-    exercises: 10,
-    sets: 23,
-    focus: 'Deltoide lateral, Peitoral, Bíceps, Quadríceps',
-  },
-  {
-    id: 'routine-b',
-    code: 'TREINO B · POSTERIOR',
-    days: 'Terça e Sexta',
-    exercises: 11,
-    sets: 25,
-    focus: 'Deltoide posterior, Dorsal, Tríceps, Cadeia Posterior',
-  },
-] as const;
+function formatScheduledDays(days: number[]): string {
+  if (!days || days.length === 0) return 'Flexível';
+  return days.map((d) => DAY_LABELS[d] ?? String(d)).join(' e ');
+}
 
 export default function TreinoScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
+  const userId = useAuthStore((s) => s.userId);
+  const profile = useAuthStore((s) => s.profile);
+  const syncStatus = useAuthStore((s) => s.syncStatus);
+  const pendingSyncCount = useAuthStore((s) => s.pendingSyncCount);
+
+  const [expandedRoutineId, setExpandedRoutineId] = useState<string | null>(
+    null
+  );
+
+  const weeklyGoal = profile?.weeklyGoal ?? 4;
+  const recoveryShields = profile?.recoveryShields ?? 1;
+
+  const { data: routines = [] } = useQuery<RoutineWithExercises[]>({
+    queryKey: ['routines', userId ?? 'local'],
+    queryFn: () => getLocalRoutinesWithExercises(userId),
+  });
+
+  const { data: streak } = useQuery({
+    queryKey: ['streak', userId ?? 'local', weeklyGoal],
+    queryFn: () => {
+      const { completedDates, shieldDates } =
+        getLocalCompletedSessionDates(userId);
+      return computeWeeklyStreak(completedDates, shieldDates, weeklyGoal);
+    },
+  });
+
   const heroInnerRadius = getCardInnerRadius(radii.xl, spacing.lg);
+  const recommendedCode = streak?.nextRecommendedCode ?? 'A';
+  const todayRoutine =
+    routines.find((r) => r.code.toUpperCase() === recommendedCode) ??
+    routines[0];
+
+  const streakLabel =
+    streak && streak.currentStreakWeeks > 0
+      ? `A CHAMA ARDE · ${streak.currentStreakWeeks} ${streak.currentStreakWeeks === 1 ? 'SEMANA' : 'SEMANAS'}`
+      : 'INICIE A CHAMA · META 4X';
+
+  const isSynced = syncStatus === 'synced';
 
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.bg.canvas }}
       contentContainerStyle={[
         styles.container,
-        { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + 112 },
+        {
+          paddingTop: insets.top + spacing.lg,
+          paddingBottom: insets.bottom + 112,
+        },
       ]}
       showsVerticalScrollIndicator={false}
     >
@@ -64,20 +111,57 @@ export default function TreinoScreen() {
             Treino
           </AgonText>
         </View>
-        <View
-          style={[
-            styles.shieldPill,
-            { backgroundColor: theme.bg.surfaceSubtle, borderColor: theme.border.hairline },
-          ]}
-        >
-          <Shield
-            size={14}
-            strokeWidth={opticalOffsets.iconStrokeWidth}
-            color={theme.brand.cobalt}
-          />
-          <AgonText variant="mono" tone="primary">
-            1
-          </AgonText>
+
+        <View style={styles.headerPills}>
+          <View
+            style={[
+              styles.statusPill,
+              {
+                backgroundColor: theme.bg.surfaceSubtle,
+                borderColor: theme.border.hairline,
+              },
+            ]}
+          >
+            {isSynced ? (
+              <CloudCheck
+                size={14}
+                strokeWidth={opticalOffsets.iconStrokeWidth}
+                color={theme.accent.laurel}
+              />
+            ) : (
+              <CloudOff
+                size={14}
+                strokeWidth={opticalOffsets.iconStrokeWidth}
+                color={theme.ink.secondary}
+              />
+            )}
+            <AgonText variant="caption" tone="secondary">
+              {isSynced
+                ? 'Sync'
+                : pendingSyncCount > 0
+                  ? `${pendingSyncCount} pend.`
+                  : 'Local'}
+            </AgonText>
+          </View>
+
+          <View
+            style={[
+              styles.shieldPill,
+              {
+                backgroundColor: theme.bg.surfaceSubtle,
+                borderColor: theme.border.hairline,
+              },
+            ]}
+          >
+            <Shield
+              size={14}
+              strokeWidth={opticalOffsets.iconStrokeWidth}
+              color={theme.brand.cobalt}
+            />
+            <AgonText variant="mono" tone="primary">
+              {recoveryShields}
+            </AgonText>
+          </View>
         </View>
       </View>
 
@@ -88,7 +172,12 @@ export default function TreinoScreen() {
           style={StyleSheet.absoluteFill}
           contentFit="cover"
         />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.overlay.scrim }]} />
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: theme.overlay.scrim },
+          ]}
+        />
         <HalftoneOverlay opacity={0.05} />
         <View style={styles.heroContent}>
           <View style={styles.heroTopRow}>
@@ -107,27 +196,42 @@ export default function TreinoScreen() {
                 color={theme.accent.torch}
               />
               <AgonText variant="eyebrow" tone="onDarkScrim">
-                A CHAMA ARDE · 6 SEMANAS
+                {streakLabel}
               </AgonText>
             </View>
             <AgonText variant="mono" tone="onDarkScrim">
-              2/4
+              {streak?.completedThisWeek ?? 0}/{weeklyGoal}
             </AgonText>
           </View>
 
           <View style={styles.heroBottom}>
             <AgonText variant="eyebrow" tone="onDarkScrim">
-              QUINTA-FEIRA · 0–1 RIR
+              {todayRoutine
+                ? `${formatScheduledDays(todayRoutine.scheduledDays).toUpperCase()} · 0–1 RIR`
+                : 'ANTERIOR / POSTERIOR · 0–1 RIR'}
             </AgonText>
             <AgonText variant="title" tone="onDarkScrim" opticalAlign>
-              Treino A — Anterior
+              {todayRoutine?.name ?? 'Treino A — Anterior'}
             </AgonText>
-            <AgonText variant="caption" tone="onDarkScrim" style={styles.heroSub}>
-              10 exercícios · Modo Placas (+0,5) & kg · Descanso 105s–180s
+            <AgonText
+              variant="caption"
+              tone="onDarkScrim"
+              style={styles.heroSub}
+            >
+              {todayRoutine
+                ? `${todayRoutine.exercises.length} exercícios · ${todayRoutine.totalValidSets} séries válidas · Modo Placas (+0,5) & kg`
+                : '10 exercícios · Modo Placas (+0,5) & kg'}
             </AgonText>
 
             <View style={styles.stampsRow}>
-              {WEEK_STAMPS.map((stamp) => (
+              {(
+                streak?.weekStamps ?? [
+                  { key: 'SEG', dayIso: 1, label: 'A', done: false, isToday: false },
+                  { key: 'TER', dayIso: 2, label: 'B', done: false, isToday: false },
+                  { key: 'QUI', dayIso: 4, label: 'A', done: false, isToday: false },
+                  { key: 'SEX', dayIso: 5, label: 'B', done: false, isToday: false },
+                ]
+              ).map((stamp) => (
                 <View
                   key={stamp.key}
                   style={[
@@ -136,10 +240,14 @@ export default function TreinoScreen() {
                       borderRadius: heroInnerRadius,
                       backgroundColor: stamp.done
                         ? 'rgba(52, 211, 153, 0.22)'
-                        : 'rgba(243, 239, 230, 0.12)',
+                        : stamp.isToday
+                          ? 'rgba(59, 130, 246, 0.28)'
+                          : 'rgba(243, 239, 230, 0.12)',
                       borderColor: stamp.done
                         ? 'rgba(52, 211, 153, 0.55)'
-                        : 'rgba(243, 239, 230, 0.20)',
+                        : stamp.isToday
+                          ? 'rgba(59, 130, 246, 0.72)'
+                          : 'rgba(243, 239, 230, 0.20)',
                     },
                   ]}
                 >
@@ -155,7 +263,7 @@ export default function TreinoScreen() {
 
             <TactileButton
               variant="primary"
-              label="Iniciar Treino A"
+              label={`Iniciar Treino ${todayRoutine?.code ?? 'A'}`}
               borderRadius={heroInnerRadius}
               opticalOffsetX={opticalOffsets.playIconX}
               leftIcon={
@@ -167,7 +275,10 @@ export default function TreinoScreen() {
                 />
               }
               onPress={() => {
-                // Active workout logger wired in Sprint 3
+                // Active workout logger launches in Sprint 3
+                if (todayRoutine) {
+                  setExpandedRoutineId(todayRoutine.id);
+                }
               }}
               style={styles.startBtn}
             />
@@ -187,29 +298,154 @@ export default function TreinoScreen() {
       </View>
 
       <View style={styles.routineList}>
-        {ROUTINES_PREVIEW.map((routine) => (
-          <SurfaceCard key={routine.id} radius={radii.xl} padding={spacing.lg}>
-            <View style={styles.routineTop}>
-              <AgonText variant="eyebrow" tone="cobalt">
-                {routine.code}
-              </AgonText>
-              <AgonText variant="caption" tone="secondary">
-                {routine.days}
-              </AgonText>
-            </View>
-            <AgonText variant="body" tone="secondary" style={styles.routineFocus}>
-              {routine.focus}
-            </AgonText>
-            <View style={[styles.routineFooter, { borderTopColor: theme.border.hairline }]}>
-              <AgonText variant="mono" tone="primary">
-                {routine.exercises} exercícios
-              </AgonText>
-              <AgonText variant="mono" tone="secondary">
-                {routine.sets} séries válidas
-              </AgonText>
-            </View>
-          </SurfaceCard>
-        ))}
+        {routines.map((routine) => {
+          const isExpanded = expandedRoutineId === routine.id;
+          return (
+            <SurfaceCard key={routine.id} radius={radii.xl} padding={spacing.lg}>
+              <Pressable
+                onPress={() =>
+                  setExpandedRoutineId(isExpanded ? null : routine.id)
+                }
+                style={styles.routinePressable}
+              >
+                <View style={styles.routineTop}>
+                  <View style={styles.routineTitleRow}>
+                    <AgonText variant="eyebrow" tone="cobalt">
+                      {routine.name.toUpperCase()}
+                    </AgonText>
+                    {routine.updatedByAdminAt ? (
+                      <View
+                        style={[
+                          styles.adminBadge,
+                          {
+                            backgroundColor: theme.bg.cobaltTint,
+                            borderColor: theme.border.cobalt,
+                          },
+                        ]}
+                      >
+                        <ShieldCheck
+                          size={12}
+                          strokeWidth={opticalOffsets.iconStrokeWidth}
+                          color={theme.brand.cobalt}
+                        />
+                        <AgonText variant="caption" tone="cobalt">
+                          Admin
+                        </AgonText>
+                      </View>
+                    ) : null}
+                  </View>
+                  {isExpanded ? (
+                    <ChevronUp
+                      size={18}
+                      strokeWidth={opticalOffsets.iconStrokeWidth}
+                      color={theme.ink.secondary}
+                    />
+                  ) : (
+                    <ChevronDown
+                      size={18}
+                      strokeWidth={opticalOffsets.iconStrokeWidth}
+                      color={theme.ink.secondary}
+                    />
+                  )}
+                </View>
+
+                <AgonText variant="caption" tone="secondary">
+                  {formatScheduledDays(routine.scheduledDays)}
+                </AgonText>
+
+                {routine.description ? (
+                  <AgonText
+                    variant="body"
+                    tone="secondary"
+                    style={styles.routineFocus}
+                  >
+                    {routine.description}
+                  </AgonText>
+                ) : null}
+
+                <View
+                  style={[
+                    styles.routineFooter,
+                    { borderTopColor: theme.border.hairline },
+                  ]}
+                >
+                  <AgonText variant="mono" tone="primary">
+                    {routine.exercises.length} exercícios
+                  </AgonText>
+                  <AgonText variant="mono" tone="secondary">
+                    {routine.totalValidSets} séries válidas
+                  </AgonText>
+                </View>
+              </Pressable>
+
+              {isExpanded ? (
+                <View
+                  style={[
+                    styles.exerciseList,
+                    { borderTopColor: theme.border.hairline },
+                  ]}
+                >
+                  {routine.exercises.map((item) => (
+                    <View
+                      key={item.id}
+                      style={[
+                        styles.exerciseRow,
+                        { borderBottomColor: theme.border.hairline },
+                      ]}
+                    >
+                      <View style={styles.exerciseRowTop}>
+                        <AgonText variant="mono" tone="cobalt">
+                          {String(item.sortOrder).padStart(2, '0')}
+                        </AgonText>
+                        <AgonText
+                          variant="bodyStrong"
+                          tone="primary"
+                          style={styles.exerciseName}
+                        >
+                          {item.exercise?.namePt ?? 'Exercício'}
+                        </AgonText>
+                        <View
+                          style={[
+                            styles.unitChip,
+                            {
+                              backgroundColor: theme.bg.surfaceSubtle,
+                              borderColor: theme.border.hairline,
+                            },
+                          ]}
+                        >
+                          <AgonText variant="mono" tone="secondary">
+                            {item.loadUnit === 'plates'
+                              ? 'PLACAS'
+                              : item.loadUnit.toUpperCase()}
+                          </AgonText>
+                        </View>
+                      </View>
+
+                      <View style={styles.exerciseMetaRow}>
+                        <AgonText variant="mono" tone="secondary">
+                          {item.includeWarmup ? `W + ${item.targetSets}` : `${item.targetSets}`} séries
+                        </AgonText>
+                        <AgonText variant="mono" tone="secondary">
+                          {item.targetRepsMin}–{item.targetRepsMax} reps
+                          {item.isUnilateral ? ' / lado' : ''}
+                        </AgonText>
+                        <AgonText variant="mono" tone="secondary">
+                          {item.restSeconds}s
+                        </AgonText>
+                      </View>
+
+                      {item.notesFixed ? (
+                        <AgonText variant="caption" tone="secondary">
+                          {item.notesFixed}
+                        </AgonText>
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+            </SurfaceCard>
+          );
+        })}
       </View>
     </ScrollView>
   );
@@ -224,6 +460,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
+  },
+  headerPills: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    minHeight: 36,
   },
   shieldPill: {
     flexDirection: 'row',
@@ -288,19 +539,69 @@ const styles = StyleSheet.create({
   routineList: {
     gap: spacing.md,
   },
+  routinePressable: {
+    gap: spacing.xs,
+  },
   routineTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: spacing.xs,
+    gap: spacing.sm,
+  },
+  routineTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flex: 1,
+    flexWrap: 'wrap',
+  },
+  adminBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radii.pill,
+    borderWidth: 1,
   },
   routineFocus: {
-    marginBottom: spacing.md,
+    marginTop: 2,
+    marginBottom: spacing.sm,
   },
   routineFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingTop: spacing.md,
     borderTopWidth: 1,
+  },
+  exerciseList: {
+    marginTop: spacing.md,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    gap: spacing.sm,
+  },
+  exerciseRow: {
+    paddingBottom: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 4,
+  },
+  exerciseRowTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  exerciseName: {
+    flex: 1,
+  },
+  unitChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+  },
+  exerciseMetaRow: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    paddingLeft: 28,
   },
 });

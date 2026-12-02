@@ -1,7 +1,17 @@
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
-import { Moon, ShieldCheck, Sun } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
+import {
+  CloudCheck,
+  CloudOff,
+  LogIn,
+  LogOut,
+  Moon,
+  RefreshCw,
+  ShieldCheck,
+  Sun,
+} from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -11,6 +21,7 @@ import {
   SurfaceCard,
   TactileButton,
 } from '@/components/ui';
+import { useAuthStore } from '@/features/auth/authStore';
 import { odysseyAssets } from '@/theme/assets';
 import { useTheme } from '@/theme/ThemeProvider';
 import { opticalOffsets, radii, spacing } from '@/theme/tokens';
@@ -18,14 +29,36 @@ import { opticalOffsets, radii, spacing } from '@/theme/tokens';
 export default function ProfileScreen() {
   const { isDark, mode, setMode, theme } = useTheme();
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const status = useAuthStore((s) => s.status);
+  const email = useAuthStore((s) => s.email);
+  const profile = useAuthStore((s) => s.profile);
+  const syncStatus = useAuthStore((s) => s.syncStatus);
+  const pendingSyncCount = useAuthStore((s) => s.pendingSyncCount);
+  const lastSyncedAt = useAuthStore((s) => s.lastSyncedAt);
+  const syncNow = useAuthStore((s) => s.syncNow);
+  const signOut = useAuthStore((s) => s.signOut);
+
   const innerRadius = getCardInnerRadius(radii.xl, spacing.lg);
+  const isAdmin = profile?.role === 'admin';
+  const isAuthenticated = status === 'authenticated';
+
+  const formattedSyncTime = lastSyncedAt
+    ? new Date(lastSyncedAt).toLocaleTimeString('pt-BR', {
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : 'Nunca';
 
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.bg.canvas }}
       contentContainerStyle={[
         styles.container,
-        { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + 112 },
+        {
+          paddingTop: insets.top + spacing.lg,
+          paddingBottom: insets.bottom + 112,
+        },
       ]}
       showsVerticalScrollIndicator={false}
     >
@@ -44,7 +77,12 @@ export default function ProfileScreen() {
           style={StyleSheet.absoluteFill}
           contentFit="cover"
         />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.overlay.scrim }]} />
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: theme.overlay.scrim },
+          ]}
+        />
         <HalftoneOverlay opacity={0.05} />
         <View style={styles.bannerContent}>
           <View style={styles.rolePill}>
@@ -54,27 +92,132 @@ export default function ProfileScreen() {
               color={theme.ink.onDarkScrim}
             />
             <AgonText variant="eyebrow" tone="onDarkScrim">
-              GUARDA DA TORRE · ADMIN
+              {(profile?.homericTitle ?? 'VIAJANTE DO EGEU').toUpperCase()} ·{' '}
+              {isAdmin ? 'ADMIN' : 'ATLETA'}
             </AgonText>
           </View>
           <AgonText variant="title" tone="onDarkScrim" opticalAlign>
-            Atleta AGÔN
+            {profile?.displayName ?? 'Atleta AGÔN'}
           </AgonText>
           <AgonText variant="caption" tone="onDarkScrim">
-            Sessão local · sincronize sua conta
+            {isAuthenticated
+              ? `${email ?? ''} · @${profile?.username ?? 'atleta'}`
+              : 'Modo Local Offline · dados salvos no dispositivo'}
           </AgonText>
         </View>
+      </SurfaceCard>
+
+      {/* Offline-First Sync Card */}
+      <SurfaceCard radius={radii.xl} padding={spacing.lg} style={styles.themeCard}>
+        <View style={styles.syncHeader}>
+          <AgonText variant="eyebrow" tone="secondary">
+            SINCRONIZAÇÃO OFFLINE-FIRST
+          </AgonText>
+          {syncStatus === 'synced' ? (
+            <CloudCheck
+              size={16}
+              strokeWidth={opticalOffsets.iconStrokeWidth}
+              color={theme.accent.laurel}
+            />
+          ) : (
+            <CloudOff
+              size={16}
+              strokeWidth={opticalOffsets.iconStrokeWidth}
+              color={theme.ink.secondary}
+            />
+          )}
+        </View>
+
+        <View style={styles.metaRow}>
+          <AgonText variant="caption" tone="secondary">
+            Estado da fila
+          </AgonText>
+          <AgonText variant="mono" tone="primary">
+            {syncStatus === 'syncing'
+              ? 'SINCRONIZANDO...'
+              : pendingSyncCount > 0
+                ? `${pendingSyncCount} PENDENTES`
+                : isAuthenticated
+                  ? 'EM DIA'
+                  : 'MODO LOCAL'}
+          </AgonText>
+        </View>
+
+        <View style={styles.metaRow}>
+          <AgonText variant="caption" tone="secondary">
+            Última sincronização
+          </AgonText>
+          <AgonText variant="mono" tone="secondary">
+            {formattedSyncTime}
+          </AgonText>
+        </View>
+
+        {isAuthenticated ? (
+          <View style={styles.themeButtonsRow}>
+            <TactileButton
+              variant="secondary"
+              label={
+                syncStatus === 'syncing' ? 'Sincronizando...' : 'Sincronizar'
+              }
+              disabled={syncStatus === 'syncing'}
+              borderRadius={innerRadius}
+              leftIcon={
+                <RefreshCw
+                  size={16}
+                  strokeWidth={opticalOffsets.iconStrokeWidth}
+                  color={theme.ink.primary}
+                />
+              }
+              onPress={() => {
+                void syncNow();
+              }}
+              style={styles.flexBtn}
+            />
+            <TactileButton
+              variant="secondary"
+              label="Sair"
+              borderRadius={innerRadius}
+              leftIcon={
+                <LogOut
+                  size={16}
+                  strokeWidth={opticalOffsets.iconStrokeWidth}
+                  color={theme.accent.torch}
+                />
+              }
+              onPress={() => {
+                void signOut();
+              }}
+              style={styles.flexBtn}
+            />
+          </View>
+        ) : (
+          <TactileButton
+            variant="primary"
+            label="Entrar ou Usar Código de Convite"
+            borderRadius={innerRadius}
+            leftIcon={
+              <LogIn
+                size={16}
+                strokeWidth={opticalOffsets.iconStrokeWidth}
+                color={theme.ink.onCobalt}
+              />
+            }
+            onPress={() => {
+              router.push('/auth');
+            }}
+            style={{ marginTop: spacing.xs }}
+          />
+        )}
       </SurfaceCard>
 
       <SurfaceCard radius={radii.xl} padding={spacing.lg} style={styles.themeCard}>
         <AgonText variant="eyebrow" tone="secondary">
           ESTÉTICA DUAL-THEME · ODISSEIA
         </AgonText>
-        <AgonText variant="section">
-          Tema ativo: {theme.label}
-        </AgonText>
+        <AgonText variant="section">Tema ativo: {theme.label}</AgonText>
         <AgonText variant="caption" tone="secondary">
-          Alternância instantânea entre papel travertino diurno e vigília OLED noturna.
+          Alternância instantânea entre papel travertino diurno e vigília OLED
+          noturna.
         </AgonText>
 
         <View style={styles.themeButtonsRow}>
@@ -87,7 +230,9 @@ export default function ProfileScreen() {
               <Sun
                 size={16}
                 strokeWidth={opticalOffsets.iconStrokeWidth}
-                color={mode === 'light' ? theme.ink.onCobalt : theme.ink.primary}
+                color={
+                  mode === 'light' ? theme.ink.onCobalt : theme.ink.primary
+                }
               />
             }
             onPress={() => setMode('light')}
@@ -111,7 +256,12 @@ export default function ProfileScreen() {
         </View>
       </SurfaceCard>
 
-      <SurfaceCard variant="subtle" radius={radii.lg} padding={spacing.lg} style={styles.metaCard}>
+      <SurfaceCard
+        variant="subtle"
+        radius={radii.lg}
+        padding={spacing.lg}
+        style={styles.metaCard}
+      >
         <View style={styles.metaRow}>
           <AgonText variant="caption" tone="secondary">
             Versão nativa
@@ -157,6 +307,11 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     backgroundColor: 'rgba(10, 13, 20, 0.72)',
     marginBottom: spacing.xs,
+  },
+  syncHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   themeCard: {
     gap: spacing.sm,
