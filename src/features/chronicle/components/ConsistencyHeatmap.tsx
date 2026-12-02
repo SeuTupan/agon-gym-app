@@ -288,7 +288,7 @@ export function ConsistencyHeatmap({ sessions, weeks = 26 }: ConsistencyHeatmapP
                     const level = cell.isFuture ? 0 : getIntensityLevel(cell.totalValidSets);
                     const hasPr = !cell.isFuture && cell.prCount > 0;
                     const isSelected = selectedKey === cell.dateKey;
-                    const cellBg = cell.isFuture ? 'transparent' : intensityColors[level];
+                    const cellBg = intensityColors[level];
 
                     return (
                       <Pressable
@@ -302,14 +302,12 @@ export function ConsistencyHeatmap({ sessions, weeks = 26 }: ConsistencyHeatmapP
                           {
                             backgroundColor: cellBg,
                             borderColor: isSelected
-                              ? theme.ink.primary
+                              ? theme.brand.cobalt
                               : hasPr
                                 ? theme.accent.torch
-                                : cell.isFuture
-                                  ? theme.border.hairline
-                                  : 'transparent',
-                            borderWidth: isSelected ? 1.5 : hasPr ? 1.5 : cell.isFuture ? 1 : 0,
-                            opacity: cell.isFuture ? 0.35 : 1,
+                                : 'transparent',
+                            borderWidth: isSelected ? 1.5 : hasPr ? 1.5 : 0,
+                            opacity: cell.isFuture ? 0.52 : 1,
                           },
                         ]}
                       >
@@ -466,7 +464,7 @@ const styles = StyleSheet.create({
     lineHeight: 12,
   },
   scrollContent: {
-    paddingRight: spacing.xs,
+    paddingRight: spacing.lg,
   },
   monthRow: {
     height: 16,

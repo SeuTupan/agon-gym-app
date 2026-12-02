@@ -22,7 +22,7 @@ export function SurfaceCard({
   children,
   ...rest
 }: SurfaceCardProps) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
 
   const backgroundColor =
     variant === 'subtle'
@@ -38,15 +38,27 @@ export function SurfaceCard({
       ? theme.border.cobalt
       : theme.border.hairline;
 
+  const lightShadow =
+    !isDark && variant === 'default'
+      ? {
+          shadowColor: '#111318',
+          shadowOpacity: 0.05,
+          shadowRadius: 12,
+          shadowOffset: { width: 0, height: 4 },
+          elevation: 2,
+        }
+      : undefined;
+
   return (
     <View
       style={[
         styles.base,
+        lightShadow,
         {
           backgroundColor,
           borderRadius: radius,
           padding,
-          borderWidth: noBorder ? 0 : StyleSheet.hairlineWidth > 0.5 ? 1 : 1,
+          borderWidth: noBorder ? 0 : 1,
           borderColor: noBorder ? 'transparent' : borderColor,
         },
         style,

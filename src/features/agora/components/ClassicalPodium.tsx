@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Award, Crown, Medal } from 'lucide-react-native';
+import { Award, Crown, Medal, UserPlus } from 'lucide-react-native';
 
 import { AgonText, SurfaceCard } from '@/components/ui';
 import type { LeaderboardEntry } from '@/features/agora/agoraApi';
@@ -26,7 +26,6 @@ export function ClassicalPodium({
   const top3 = entries.slice(0, 3);
   if (top3.length === 0) return null;
 
-  // Classical podium order: 2nd (left), 1st (center, tallest), 3rd (right)
   const slots: Array<{
     rank: 1 | 2 | 3;
     entry: LeaderboardEntry | undefined;
@@ -53,8 +52,49 @@ export function ClassicalPodium({
       <View style={styles.podiumRow}>
         {slots.map(({ rank, entry, pedestalHeight }) => {
           if (!entry) {
-            return <View key={rank} style={styles.column} />;
+            return (
+              <View key={rank} style={styles.column}>
+                <View
+                  style={[
+                    styles.avatarCircle,
+                    styles.dashedSlot,
+                    {
+                      borderColor: theme.border.strong,
+                      backgroundColor: theme.bg.surfaceSubtle,
+                    },
+                  ]}
+                >
+                  <UserPlus
+                    size={16}
+                    strokeWidth={opticalOffsets.iconStrokeWidth}
+                    color={theme.ink.muted}
+                  />
+                </View>
+                <AgonText variant="caption" tone="muted" numberOfLines={1}>
+                  Vaga aberta
+                </AgonText>
+                <AgonText variant="caption" tone="muted">
+                  Convide
+                </AgonText>
+                <View
+                  style={[
+                    styles.pedestal,
+                    styles.dashedSlot,
+                    {
+                      height: pedestalHeight,
+                      backgroundColor: theme.bg.surfaceSubtle,
+                      borderColor: theme.border.hairline,
+                    },
+                  ]}
+                >
+                  <AgonText variant="bodyStrong" tone="muted" tabular>
+                    {rank}º
+                  </AgonText>
+                </View>
+              </View>
+            );
           }
+
           const isFirst = rank === 1;
           const isMe = entry.userId === currentUserId;
 
@@ -77,7 +117,7 @@ export function ClassicalPodium({
                 ]}
               >
                 <AgonText
-                  variant="mono"
+                  variant="caption"
                   tone={isFirst ? 'onCobalt' : 'primary'}
                 >
                   {getInitials(entry.displayName)}
@@ -85,7 +125,7 @@ export function ClassicalPodium({
               </View>
 
               <AgonText
-                variant="caption"
+                variant="bodyStrong"
                 tone="primary"
                 numberOfLines={1}
                 style={styles.nameText}
@@ -93,7 +133,11 @@ export function ClassicalPodium({
                 {entry.displayName.split(' ')[0]}
               </AgonText>
 
-              <AgonText variant="mono" tone={isFirst ? 'cobalt' : 'secondary'}>
+              <AgonText
+                variant="caption"
+                tone={isFirst ? 'cobalt' : 'secondary'}
+                tabular
+              >
                 {entry.secondaryLabel || String(entry.primaryScore)}
               </AgonText>
 
@@ -157,7 +201,7 @@ const styles = StyleSheet.create({
   column: {
     flex: 1,
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
   },
   avatarCircle: {
     width: 44,
@@ -165,6 +209,10 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  dashedSlot: {
+    borderStyle: 'dashed',
+    borderWidth: 1,
   },
   nameText: {
     textAlign: 'center',

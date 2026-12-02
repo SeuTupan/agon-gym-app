@@ -30,7 +30,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   AgonText,
-  RollingNumberTicker,
   SurfaceCard,
   TactileButton,
 } from '@/components/ui';
@@ -48,7 +47,6 @@ import {
 import { ExpandableRestPill } from '@/features/workout/components/ExpandableRestPill';
 import { useTheme } from '@/theme/ThemeProvider';
 import {
-  concentricRadius,
   fontFamilies,
   opticalOffsets,
   radii,
@@ -64,6 +62,31 @@ function formatElapsed(startedAtIso: string): string {
   const secs = diffSec % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
+
+/**
+ * Isolated elapsed timer so 1-second ticks NEVER re-render the exercise list or TextInputs!
+ */
+const WorkoutElapsedTicker = React.memo(function WorkoutElapsedTicker({
+  startedAtIso,
+}: {
+  startedAtIso: string;
+}) {
+  const [label, setLabel] = useState(() => formatElapsed(startedAtIso));
+
+  useEffect(() => {
+    setLabel(formatElapsed(startedAtIso));
+    const timer = setInterval(() => {
+      setLabel(formatElapsed(startedAtIso));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [startedAtIso]);
+
+  return (
+    <AgonText variant="bodyStrong" tone="primary" tabular>
+      {label}
+    </AgonText>
+  );
+});
 
 function parseLocaleNumber(text: string): number {
   const normalized = text.replace(',', '.').replace(/[^0-9.]/g, '');
@@ -83,7 +106,7 @@ function setTypeLabel(type: SetType, warmupLabel?: 'W1' | 'W2'): string {
 }
 
 export default function ActiveWorkoutScreen() {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
@@ -107,22 +130,12 @@ export default function ActiveWorkoutScreen() {
   const discardWorkout = useActiveWorkoutStore((s) => s.discardWorkout);
   const finishWorkout = useActiveWorkoutStore((s) => s.finishWorkout);
 
-  const [elapsedLabel, setElapsedLabel] = useState('00:00');
   const [finishing, setFinishing] = useState(false);
   const [techniqueExercise, setTechniqueExercise] =
     useState<ActiveExerciseItem | null>(null);
   const [swapTarget, setSwapTarget] = useState<ActiveExerciseItem | null>(null);
 
   const localExercises = useMemo(() => getLocalExercises(), []);
-
-  useEffect(() => {
-    if (!session) return;
-    setElapsedLabel(formatElapsed(session.startedAt));
-    const timer = setInterval(() => {
-      setElapsedLabel(formatElapsed(session.startedAt));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [session?.startedAt]);
 
   if (!session) {
     return (
@@ -203,7 +216,7 @@ export default function ActiveWorkoutScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: theme.bg.canvas }]}>
-      {/* Top Sticky Header */}
+      {/* Clean Grounded Top Header */}
       <View
         style={[
           styles.header,
@@ -237,13 +250,10 @@ export default function ActiveWorkoutScreen() {
             {session.routineName.toUpperCase()}
           </AgonText>
           <View style={styles.headerStatsRow}>
-            <RollingNumberTicker
-              value={elapsedLabel}
-              variant="mono"
-              tone="primary"
-            />
-            <AgonText variant="caption" tone="secondary">
-              · {completedValidSets} séries válidas
+            <WorkoutElapsedTicker startedAtIso={session.startedAt} />
+            <AgonText variant="caption" tone="secondary" tabular>
+              · {completedValidSets}{' '}
+              {completedValidSets === 1 ? 'série válida' : 'séries válidas'}
             </AgonText>
           </View>
         </View>
@@ -260,7 +270,7 @@ export default function ActiveWorkoutScreen() {
           ]}
         >
           <Trash2
-            size={18}
+            size={17}
             strokeWidth={opticalOffsets.iconStrokeWidth}
             color={theme.ink.secondary}
           />
@@ -285,31 +295,16 @@ export default function ActiveWorkoutScreen() {
         />
       </View>
 
-      {/* Live Rest Timer Pill (Skia circular arc) */}
-      {restActive && session.restEndTimestampMs ? (
-        <View style={styles.restPillContainer}>
-          <ExpandableRestPill
-            endTimestampMs={session.restEndTimestampMs}
-            totalSeconds={session.restTotalSeconds}
-            exerciseName={session.restExerciseName ?? 'Descanso'}
-            onAdjust={adjustRestTimer}
-            onSkip={skipRestTimer}
-            onFinish={skipRestTimer}
-          />
-        </View>
-      ) : null}
-
       {/* Scrollable Exercise Cards */}
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: insets.bottom + spacing.xxl * 2 },
+          { paddingBottom: insets.bottom + (restActive ? 132 : 48) },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         {session.exercises.map((ex, exIndex) => {
-          const innerRadius = concentricRadius(radii.xl, spacing.md);
           const hasWarmup = ex.sets.some((s) => s.setType === 'W');
 
           return (
@@ -319,30 +314,31 @@ export default function ActiveWorkoutScreen() {
               padding={spacing.md}
               style={styles.exerciseCard}
             >
-              {/* Card Header: Figure + Title + Order */}
+              {/* Card Header: Crisp Classical Number Medallion + Title + Technique Info */}
               <View style={styles.exerciseHeader}>
                 <Pressable
                   accessibilityLabel={`Ver técnica de ${ex.exercise.namePt}`}
                   onPress={() => setTechniqueExercise(ex)}
+                  style={[
+                    styles.orderMedallion,
+                    {
+                      backgroundColor: theme.bg.cobaltTint,
+                      borderColor: theme.border.cobalt,
+                    },
+                  ]}
                 >
-                  <ExerciseMotionFigure
-                    animationAssetKey={ex.exercise.animationAssetKey}
-                    size={56}
-                  />
+                  <AgonText variant="bodyStrong" tone="cobalt" tabular>
+                    {String(ex.sortOrder).padStart(2, '0')}
+                  </AgonText>
                 </Pressable>
 
                 <View style={styles.exerciseTitleBlock}>
-                  <View style={styles.exerciseIndexRow}>
-                    <AgonText variant="mono" tone="cobalt">
-                      {String(ex.sortOrder).padStart(2, '0')}
-                    </AgonText>
-                    <AgonText variant="caption" tone="secondary">
-                      {ex.targetRepsMin}–{ex.targetRepsMax} reps
-                      {ex.isUnilateral ? ' / lado' : ''} · {ex.restSeconds}s
-                    </AgonText>
-                  </View>
                   <AgonText variant="section" tone="primary" numberOfLines={2}>
                     {ex.exercise.namePt}
+                  </AgonText>
+                  <AgonText variant="caption" tone="secondary" tabular>
+                    {ex.targetRepsMin}–{ex.targetRepsMax} reps
+                    {ex.isUnilateral ? '/lado' : ''} · {ex.restSeconds}s
                   </AgonText>
                 </View>
 
@@ -365,7 +361,7 @@ export default function ActiveWorkoutScreen() {
                 </Pressable>
               </View>
 
-              {/* Toolbar: Unit Toggle, W1/W2, Reorder, Swap Machine */}
+              {/* Compact Utility Strip */}
               <View style={styles.toolbarRow}>
                 <Pressable
                   onPress={() => toggleExerciseUnit(ex.uid)}
@@ -377,9 +373,9 @@ export default function ActiveWorkoutScreen() {
                     },
                   ]}
                 >
-                  <AgonText variant="mono" tone="cobalt">
+                  <AgonText variant="caption" tone="cobalt">
                     {ex.loadUnit === 'plates'
-                      ? 'PLACAS (+0,5)'
+                      ? 'Placas (+0,5)'
                       : ex.loadUnit.toUpperCase()}
                   </AgonText>
                 </Pressable>
@@ -396,7 +392,7 @@ export default function ActiveWorkoutScreen() {
                     ]}
                   >
                     <Flame
-                      size={13}
+                      size={12}
                       strokeWidth={opticalOffsets.iconStrokeWidth}
                       color={theme.accent.torch}
                     />
@@ -417,7 +413,7 @@ export default function ActiveWorkoutScreen() {
                   ]}
                 >
                   <ArrowLeftRight
-                    size={13}
+                    size={12}
                     strokeWidth={opticalOffsets.iconStrokeWidth}
                     color={theme.ink.secondary}
                   />
@@ -440,7 +436,7 @@ export default function ActiveWorkoutScreen() {
                     ]}
                   >
                     <ArrowUp
-                      size={14}
+                      size={13}
                       strokeWidth={opticalOffsets.iconStrokeWidth}
                       color={theme.ink.primary}
                     />
@@ -459,7 +455,7 @@ export default function ActiveWorkoutScreen() {
                     ]}
                   >
                     <ArrowDown
-                      size={14}
+                      size={13}
                       strokeWidth={opticalOffsets.iconStrokeWidth}
                       color={theme.ink.primary}
                     />
@@ -467,16 +463,12 @@ export default function ActiveWorkoutScreen() {
                 </View>
               </View>
 
-              {/* Fixed Coaching Note */}
+              {/* Editorial Left-Border Coaching Note (Zero Heavy Box) */}
               {ex.notesFixed ? (
                 <View
                   style={[
                     styles.noteBanner,
-                    {
-                      backgroundColor: theme.bg.surfaceSubtle,
-                      borderColor: theme.border.hairline,
-                      borderRadius: innerRadius,
-                    },
+                    { borderLeftColor: theme.brand.cobalt },
                   ]}
                 >
                   <AgonText variant="caption" tone="secondary">
@@ -485,7 +477,7 @@ export default function ActiveWorkoutScreen() {
                 </View>
               ) : null}
 
-              {/* Progression Hint Cue */}
+              {/* Progression Cue */}
               {ex.progressionHint.ready && ex.progressionHint.messagePt ? (
                 <View
                   style={[
@@ -493,7 +485,6 @@ export default function ActiveWorkoutScreen() {
                     {
                       backgroundColor: theme.bg.laurelTint,
                       borderColor: theme.accent.laurel,
-                      borderRadius: innerRadius,
                     },
                   ]}
                 >
@@ -508,46 +499,51 @@ export default function ActiveWorkoutScreen() {
                 </View>
               ) : null}
 
-              {/* Set Grid Header */}
-              <View style={styles.setHeaderRow}>
+              {/* STRICT 5-COLUMN HEADER — Pixel-Aligned to Inputs Below */}
+              <View
+                style={[
+                  styles.setHeaderRow,
+                  { borderBottomColor: theme.border.hairline },
+                ]}
+              >
                 <AgonText
                   variant="eyebrow"
                   tone="secondary"
-                  style={{ width: 42 }}
+                  style={styles.colType}
                 >
-                  TIPO
+                  SÉRIE
                 </AgonText>
                 <AgonText
                   variant="eyebrow"
                   tone="secondary"
-                  style={{ flex: 1, textAlign: 'center' }}
+                  style={styles.colLoad}
                 >
                   CARGA ({ex.loadUnit === 'plates' ? 'PL' : ex.loadUnit.toUpperCase()})
                 </AgonText>
                 <AgonText
                   variant="eyebrow"
                   tone="secondary"
-                  style={{ width: 52, textAlign: 'center' }}
+                  style={styles.colReps}
                 >
                   REPS
                 </AgonText>
                 <AgonText
                   variant="eyebrow"
                   tone="secondary"
-                  style={{ width: 42, textAlign: 'center' }}
+                  style={styles.colRir}
                 >
                   RIR
                 </AgonText>
                 <AgonText
                   variant="eyebrow"
                   tone="secondary"
-                  style={{ width: 44, textAlign: 'center' }}
+                  style={styles.colOk}
                 >
                   OK
                 </AgonText>
               </View>
 
-              {/* Set Rows */}
+              {/* Clean Hairline-Separated Set Rows (Zero Triple-Nested Borders, Zero Overflow!) */}
               <View style={styles.setsList}>
                 {ex.sets.map((row) => {
                   const isWarmup = row.setType === 'W';
@@ -564,17 +560,12 @@ export default function ActiveWorkoutScreen() {
                         styles.setRowWrap,
                         {
                           backgroundColor: rowBg,
-                          borderRadius: innerRadius,
-                          borderColor: row.completed
-                            ? row.isPr
-                              ? theme.accent.torch
-                              : theme.accent.laurel
-                            : theme.border.hairline,
+                          borderBottomColor: theme.border.hairline,
                         },
                       ]}
                     >
                       <View style={styles.setRowMain}>
-                        {/* Set Type Pill */}
+                        {/* 1. TIPO (34px borderless micro-badge) */}
                         <Pressable
                           onPress={() => cycleSetType(ex.uid, row.id)}
                           style={[
@@ -582,38 +573,38 @@ export default function ActiveWorkoutScreen() {
                             {
                               backgroundColor: isWarmup
                                 ? theme.bg.torchTint
-                                : theme.bg.surfaceSubtle,
-                              borderColor: isWarmup
-                                ? theme.accent.torch
-                                : theme.border.hairline,
+                                : 'transparent',
                             },
                           ]}
                         >
                           <AgonText
-                            variant="mono"
-                            tone={isWarmup ? 'torch' : 'primary'}
+                            variant="bodyStrong"
+                            tone={isWarmup ? 'torch' : 'secondary'}
+                            tabular
                           >
                             {setTypeLabel(row.setType, row.warmupLabel)}
                           </AgonText>
                         </Pressable>
 
-                        {/* Load Stepper (- / Input / +) */}
-                        <View style={styles.loadStepper}>
+                        {/* 2. CARGA STEPPER (Unified Recessed Stationery Surface) */}
+                        <View
+                          style={[
+                            styles.loadStepper,
+                            {
+                              backgroundColor: theme.bg.surfaceSubtle,
+                              borderColor: theme.border.hairline,
+                            },
+                          ]}
+                        >
                           <Pressable
                             accessibilityLabel="Diminuir carga"
                             onPress={() => stepSetLoad(ex.uid, row.id, -1)}
-                            style={[
-                              styles.stepBtn,
-                              {
-                                backgroundColor: theme.bg.surfaceSubtle,
-                                borderColor: theme.border.hairline,
-                              },
-                            ]}
+                            style={styles.stepBtn}
                           >
                             <Minus
-                              size={14}
-                              strokeWidth={opticalOffsets.iconStrokeWidth}
-                              color={theme.ink.primary}
+                              size={13}
+                              strokeWidth={2}
+                              color={theme.ink.secondary}
                             />
                           </Pressable>
 
@@ -633,35 +624,25 @@ export default function ActiveWorkoutScreen() {
                             keyboardType="decimal-pad"
                             selectTextOnFocus
                             style={[
-                              styles.numInput,
-                              {
-                                color: theme.ink.primary,
-                                backgroundColor: theme.bg.surface,
-                                borderColor: theme.border.hairline,
-                              },
+                              styles.loadInput,
+                              { color: theme.ink.primary },
                             ]}
                           />
 
                           <Pressable
                             accessibilityLabel="Aumentar carga"
                             onPress={() => stepSetLoad(ex.uid, row.id, 1)}
-                            style={[
-                              styles.stepBtn,
-                              {
-                                backgroundColor: theme.bg.surfaceSubtle,
-                                borderColor: theme.border.hairline,
-                              },
-                            ]}
+                            style={styles.stepBtn}
                           >
                             <Plus
-                              size={14}
-                              strokeWidth={opticalOffsets.iconStrokeWidth}
-                              color={theme.ink.primary}
+                              size={13}
+                              strokeWidth={2}
+                              color={theme.ink.secondary}
                             />
                           </Pressable>
                         </View>
 
-                        {/* Reps Input */}
+                        {/* 3. REPS (Unified Recessed Stationery Surface) */}
                         <TextInput
                           value={row.reps > 0 ? String(row.reps) : ''}
                           onChangeText={(txt) =>
@@ -679,13 +660,13 @@ export default function ActiveWorkoutScreen() {
                             styles.repsInput,
                             {
                               color: theme.ink.primary,
-                              backgroundColor: theme.bg.surface,
+                              backgroundColor: theme.bg.surfaceSubtle,
                               borderColor: theme.border.hairline,
                             },
                           ]}
                         />
 
-                        {/* RIR Selector */}
+                        {/* 4. RIR (38px) */}
                         <Pressable
                           disabled={isWarmup}
                           onPress={() =>
@@ -696,7 +677,7 @@ export default function ActiveWorkoutScreen() {
                             {
                               backgroundColor: theme.bg.surfaceSubtle,
                               borderColor:
-                                row.rir === 0
+                                !isWarmup && row.rir === 0
                                   ? theme.accent.torch
                                   : theme.border.hairline,
                               opacity: isWarmup ? 0.35 : 1,
@@ -704,8 +685,9 @@ export default function ActiveWorkoutScreen() {
                           ]}
                         >
                           <AgonText
-                            variant="mono"
-                            tone={row.rir === 0 ? 'torch' : 'primary'}
+                            variant="caption"
+                            tone={!isWarmup && row.rir === 0 ? 'torch' : 'primary'}
+                            tabular
                           >
                             {isWarmup
                               ? '—'
@@ -717,7 +699,7 @@ export default function ActiveWorkoutScreen() {
                           </AgonText>
                         </Pressable>
 
-                        {/* Check Complete */}
+                        {/* 5. OK CHECK (40px) */}
                         <Pressable
                           accessibilityLabel="Marcar série concluída"
                           onPress={() => toggleSetComplete(ex.uid, row.id)}
@@ -737,14 +719,14 @@ export default function ActiveWorkoutScreen() {
                         >
                           {row.completed && row.isPr ? (
                             <Trophy
-                              size={16}
+                              size={15}
                               strokeWidth={opticalOffsets.iconStrokeWidth}
                               color={theme.ink.onTorch}
                             />
                           ) : (
                             <Check
-                              size={17}
-                              strokeWidth={2.2}
+                              size={16}
+                              strokeWidth={2.25}
                               color={
                                 row.completed
                                   ? theme.ink.onLaurel
@@ -755,17 +737,17 @@ export default function ActiveWorkoutScreen() {
                         </Pressable>
                       </View>
 
-                      {/* Ghost Previous / PR Sub-row */}
+                      {/* Whisper Subline: Ghost Previous / Warmup Cue / PR */}
                       {row.ghostLoad !== null || row.isPr || row.warmupLabel ? (
                         <View style={styles.setSubRow}>
                           {row.warmupLabel ? (
-                            <AgonText variant="caption" tone="secondary">
+                            <AgonText variant="caption" tone="muted">
                               {row.warmupLabel === 'W1'
-                                ? 'Aquecimento ~50% (6–8 reps fáceis)'
-                                : 'Potenciação ~80% (2–3 reps rápidas)'}
+                                ? 'Aquecimento ~50% (6–8 reps)'
+                                : 'Potenciação ~80% (2–3 reps)'}
                             </AgonText>
                           ) : row.ghostLoad !== null ? (
-                            <AgonText variant="caption" tone="secondary">
+                            <AgonText variant="caption" tone="muted" tabular>
                               Anterior:{' '}
                               {formatLoadDisplay(row.ghostLoad, row.loadUnit)} ×{' '}
                               {row.ghostReps ?? ex.targetRepsMin}
@@ -777,12 +759,12 @@ export default function ActiveWorkoutScreen() {
                           {row.isPr ? (
                             <View style={styles.prInline}>
                               <Trophy
-                                size={12}
+                                size={11}
                                 strokeWidth={opticalOffsets.iconStrokeWidth}
                                 color={theme.accent.torch}
                               />
-                              <AgonText variant="eyebrow" tone="primary">
-                                NOVO RECORDE (PR)
+                              <AgonText variant="eyebrow" tone="torch">
+                                NOVO PR
                               </AgonText>
                             </View>
                           ) : null}
@@ -793,22 +775,22 @@ export default function ActiveWorkoutScreen() {
                 })}
               </View>
 
-              {/* Card Footer: + Série + Manual Rest */}
+              {/* Card Footer */}
               <View style={styles.cardFooterRow}>
                 <TactileButton
                   variant="secondary"
                   label="+ Série"
-                  borderRadius={innerRadius}
+                  borderRadius={radii.md}
                   onPress={() => addSet(ex.uid)}
                   style={styles.footerFlexBtn}
                 />
                 <TactileButton
                   variant="ghost"
                   label={`Descanso ${ex.restSeconds}s`}
-                  borderRadius={innerRadius}
+                  borderRadius={radii.md}
                   leftIcon={
                     <Timer
-                      size={15}
+                      size={14}
                       strokeWidth={opticalOffsets.iconStrokeWidth}
                       color={theme.brand.cobalt}
                     />
@@ -824,7 +806,30 @@ export default function ActiveWorkoutScreen() {
         })}
       </ScrollView>
 
-      {/* Technique & Muscle Map Modal */}
+      {/* Docked Grounded Bottom Rest Timer Bar (Solid Canvas Apron — Zero Bleed Below!) */}
+      {restActive && session.restEndTimestampMs ? (
+        <View
+          style={[
+            styles.restDockBottom,
+            {
+              backgroundColor: theme.bg.canvas,
+              borderTopColor: theme.border.hairline,
+              paddingBottom: Math.max(insets.bottom, spacing.md),
+            },
+          ]}
+        >
+          <ExpandableRestPill
+            endTimestampMs={session.restEndTimestampMs}
+            totalSeconds={session.restTotalSeconds}
+            exerciseName={session.restExerciseName ?? 'Descanso'}
+            onAdjust={adjustRestTimer}
+            onSkip={skipRestTimer}
+            onFinish={skipRestTimer}
+          />
+        </View>
+      ) : null}
+
+      {/* Technique & Muscle Map Modal (Animated Figure Runs ONLY Here!) */}
       <Modal
         visible={techniqueExercise !== null}
         animationType="slide"
@@ -877,6 +882,7 @@ export default function ActiveWorkoutScreen() {
                       techniqueExercise.exercise.animationAssetKey
                     }
                     size={168}
+                    paused={false}
                   />
                 </View>
 
@@ -1043,28 +1049,24 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   iconBtn: {
-    width: 44,
-    height: 44,
+    width: 42,
+    height: 42,
     borderRadius: radii.md,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   finishBtn: {
-    minHeight: 44,
+    minHeight: 42,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  restPillContainer: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
+    paddingVertical: spacing.xs,
   },
   scrollContent: {
     padding: spacing.md,
     gap: spacing.lg,
   },
   exerciseCard: {
-    gap: spacing.md,
+    gap: spacing.sm,
   },
   exerciseHeader: {
     flexDirection: 'row',
@@ -1075,14 +1077,17 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
-  exerciseIndexRow: {
-    flexDirection: 'row',
+  orderMedallion: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.pill,
+    borderWidth: 1,
     alignItems: 'center',
-    gap: spacing.sm,
+    justifyContent: 'center',
   },
   miniIconBtn: {
-    width: 38,
-    height: 38,
+    width: 36,
+    height: 36,
     borderRadius: radii.md,
     borderWidth: 1,
     alignItems: 'center',
@@ -1092,17 +1097,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: spacing.xs,
+    gap: 6,
   },
   toolChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    height: 32,
     borderRadius: radii.pill,
     borderWidth: 1,
-    minHeight: 34,
   },
   reorderGroup: {
     flexDirection: 'row',
@@ -1110,40 +1114,64 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   reorderBtn: {
-    width: 34,
-    height: 34,
+    width: 32,
+    height: 32,
     borderRadius: radii.sm,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   noteBanner: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderWidth: 1,
+    borderLeftWidth: 2,
+    paddingLeft: spacing.sm,
+    paddingVertical: 2,
   },
   progressionBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.md,
     borderWidth: 1,
   },
   setHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 4,
-    marginBottom: -spacing.xs,
+    paddingBottom: 6,
+    paddingTop: 4,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  colType: {
+    width: 38,
+    textAlign: 'center',
+  },
+  colLoad: {
+    flex: 1,
+    textAlign: 'center',
+  },
+  colReps: {
+    width: 50,
+    textAlign: 'center',
+  },
+  colRir: {
+    width: 38,
+    textAlign: 'center',
+  },
+  colOk: {
+    width: 40,
+    textAlign: 'center',
   },
   setsList: {
-    gap: spacing.xs,
+    gap: 0,
   },
   setRowWrap: {
-    borderWidth: 1,
-    padding: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 2,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 4,
+    borderRadius: radii.sm,
   },
   setRowMain: {
     flexDirection: 'row',
@@ -1151,58 +1179,59 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   typePill: {
-    width: 42,
-    height: 44,
+    width: 38,
+    height: 40,
     borderRadius: radii.sm,
-    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   loadStepper: {
     flex: 1,
+    height: 40,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-  },
-  stepBtn: {
-    width: 34,
-    height: 44,
     borderRadius: radii.sm,
     borderWidth: 1,
+    overflow: 'hidden',
+  },
+  stepBtn: {
+    width: 28,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  numInput: {
+  loadInput: {
     flex: 1,
-    height: 44,
-    borderRadius: radii.sm,
-    borderWidth: 1,
+    minWidth: 32,
+    height: 40,
     textAlign: 'center',
-    fontFamily: fontFamilies.monoBold,
+    fontFamily: fontFamilies.uiSemiBold,
     fontSize: 15,
     fontVariant: ['tabular-nums'],
+    paddingHorizontal: 0,
   },
   repsInput: {
-    width: 52,
-    height: 44,
+    width: 50,
+    height: 40,
     borderRadius: radii.sm,
     borderWidth: 1,
     textAlign: 'center',
-    fontFamily: fontFamilies.monoBold,
+    fontFamily: fontFamilies.uiSemiBold,
     fontSize: 15,
     fontVariant: ['tabular-nums'],
+    paddingHorizontal: 0,
   },
   rirPill: {
-    width: 42,
-    height: 44,
+    width: 38,
+    height: 40,
     borderRadius: radii.sm,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   checkBtn: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     borderRadius: radii.sm,
     borderWidth: 1,
     alignItems: 'center',
@@ -1212,7 +1241,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 4,
+    paddingLeft: 44,
+    paddingRight: 4,
   },
   prInline: {
     flexDirection: 'row',
@@ -1222,10 +1252,20 @@ const styles = StyleSheet.create({
   cardFooterRow: {
     flexDirection: 'row',
     gap: spacing.sm,
+    marginTop: spacing.xs,
   },
   footerFlexBtn: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 42,
+  },
+  restDockBottom: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   modalBackdrop: {
     flex: 1,

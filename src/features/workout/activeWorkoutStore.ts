@@ -113,12 +113,28 @@ interface ActiveWorkoutStoreState {
 
 const SET_TYPE_CYCLE: SetType[] = ['N', 'D', 'F', 'W'];
 
-function persistDraft(session: ActiveWorkoutSession | null): void {
+let draftPersistTimer: ReturnType<typeof setTimeout> | null = null;
+
+function persistDraft(
+  session: ActiveWorkoutSession | null,
+  immediate = true
+): void {
+  if (draftPersistTimer) {
+    clearTimeout(draftPersistTimer);
+    draftPersistTimer = null;
+  }
   if (!session) {
     kvStorage.remove(ACTIVE_DRAFT_KEY);
     return;
   }
-  kvStorage.setJSON(ACTIVE_DRAFT_KEY, session);
+  if (immediate) {
+    kvStorage.setJSON(ACTIVE_DRAFT_KEY, session);
+    return;
+  }
+  draftPersistTimer = setTimeout(() => {
+    kvStorage.setJSON(ACTIVE_DRAFT_KEY, session);
+    draftPersistTimer = null;
+  }, 250);
 }
 
 function buildFallbackExercise(exerciseId: string, unit: LoadUnit): Exercise {
@@ -396,7 +412,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStoreState>(
               }
         ),
       };
-      persistDraft(nextSession);
+      persistDraft(nextSession, false);
       set({ session: nextSession });
     },
 
@@ -443,7 +459,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStoreState>(
               }
         ),
       };
-      persistDraft(nextSession);
+      persistDraft(nextSession, false);
       set({ session: nextSession });
     },
 

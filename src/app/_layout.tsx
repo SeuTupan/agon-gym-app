@@ -57,10 +57,7 @@ function RootNavigator() {
     const inAuthRoute = segments[0] === 'auth';
     if (status === 'unauthenticated' && !inAuthRoute) {
       router.replace('/auth');
-    } else if (
-      (status === 'authenticated' || status === 'offline_local') &&
-      inAuthRoute
-    ) {
+    } else if (status === 'authenticated' && inAuthRoute) {
       router.replace('/(tabs)');
     }
   }, [status, segments, router]);

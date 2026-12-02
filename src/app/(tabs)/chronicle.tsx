@@ -2,11 +2,12 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { Trophy } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AgonText, HalftoneOverlay, SurfaceCard } from '@/components/ui';
+import { AgonText, SurfaceCard } from '@/components/ui';
 import {
   getLocalExerciseEvolution,
   getLocalExercises,
@@ -138,17 +139,12 @@ export default function ChronicleScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg.canvas }}>
-      <Image
-        source={odysseyAssets.coastalLithograph}
-        style={[StyleSheet.absoluteFill, { opacity: isDark ? 0.08 : 0.14 }]}
-        contentFit="cover"
-      />
       <ScrollView
         contentContainerStyle={[
           styles.container,
           {
             paddingTop: insets.top + spacing.lg,
-            paddingBottom: insets.bottom + 112,
+            paddingBottom: insets.bottom + spacing.xxl,
           },
         ]}
         showsVerticalScrollIndicator={false}
@@ -162,41 +158,53 @@ export default function ChronicleScreen() {
           </AgonText>
         </View>
 
-        {/* Journey Banner */}
+        {/* Split Editorial Journey Banner (Zero White Text Over Clouds!) */}
         <SurfaceCard padding={0} radius={radii.xl} style={styles.journeyCard}>
-          <Image
-            source={odysseyAssets.monumentPath}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-          />
           <View
             style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: theme.overlay.scrim },
+              styles.journeyArtWindow,
+              { backgroundColor: theme.brand.cobaltDeep },
             ]}
-          />
-          <HalftoneOverlay opacity={0.05} />
-          <View style={styles.journeyContent}>
-            <AgonText variant="eyebrow" tone="onDarkScrim">
-              MAPA DE CONSTÂNCIA · {sessions.length} SESSÕES GRAVADAS
+          >
+            <Image
+              source={odysseyAssets.monumentPath}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              contentPosition={{ top: '12%', left: '50%' }}
+            />
+            <LinearGradient
+              colors={['rgba(14, 23, 41, 0.04)', 'rgba(14, 23, 41, 0.25)', theme.bg.heroPanel]}
+              locations={[0, 0.56, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+          </View>
+          <View
+            style={[
+              styles.journeyContent,
+              { backgroundColor: theme.bg.heroPanel },
+            ]}
+          >
+            <AgonText variant="eyebrow" style={styles.heroEyebrow} tabular>
+              MAPA DE CONSTÂNCIA · {sessions.length}{' '}
+              {sessions.length === 1 ? 'SESSÃO' : 'SESSÕES'}
             </AgonText>
             <AgonText variant="title" tone="onDarkScrim" opticalAlign>
               A Estrada até a Torre
             </AgonText>
-            <AgonText variant="caption" tone="onDarkScrim">
-              Heatmap semestral, calendário A/B, mapa muscular semanal e mural de
-              recordes.
+            <AgonText variant="caption" style={styles.heroSub}>
+              Heatmap semestral, calendário A/B, mapa muscular semanal e mural
+              de recordes.
             </AgonText>
           </View>
         </SurfaceCard>
 
-        {/* Live 3-KPI Strip */}
+        {/* Live 3-KPI Architectural Triptych */}
         <View style={styles.kpiRow}>
           <SurfaceCard radius={radii.lg} padding={spacing.md} style={styles.kpiTile}>
             <AgonText variant="eyebrow" tone="secondary">
               SÉRIES 7D
             </AgonText>
-            <AgonText variant="numeric" tone="cobalt">
+            <AgonText variant="title" tone="cobalt" tabular style={styles.kpiNum}>
               {kpis.validSets7d}
             </AgonText>
             <AgonText variant="caption" tone="secondary">
@@ -208,10 +216,10 @@ export default function ChronicleScreen() {
             <AgonText variant="eyebrow" tone="secondary">
               CONSTÂNCIA
             </AgonText>
-            <AgonText variant="numeric" tone="primary">
+            <AgonText variant="title" tone="primary" tabular style={styles.kpiNum}>
               {kpis.adherencePct}%
             </AgonText>
-            <AgonText variant="caption" tone="secondary">
+            <AgonText variant="caption" tone="secondary" tabular>
               {kpis.sessions30d}/{kpis.expected30d} (30d)
             </AgonText>
           </SurfaceCard>
@@ -220,7 +228,7 @@ export default function ChronicleScreen() {
             <AgonText variant="eyebrow" tone="secondary">
               PRs (30D)
             </AgonText>
-            <AgonText variant="numeric" tone="torch">
+            <AgonText variant="title" tone="torch" tabular style={styles.kpiNum}>
               {kpis.totalPrs30d}
             </AgonText>
             <AgonText variant="caption" tone="secondary">
@@ -445,13 +453,22 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   journeyCard: {
-    minHeight: 164,
+    overflow: 'hidden',
+  },
+  journeyArtWindow: {
+    height: 174,
   },
   journeyContent: {
-    flex: 1,
-    padding: spacing.lg,
-    justifyContent: 'flex-end',
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.lg,
     gap: 4,
+  },
+  heroEyebrow: {
+    color: 'rgba(245, 242, 235, 0.68)',
+  },
+  heroSub: {
+    color: 'rgba(245, 242, 235, 0.78)',
   },
   kpiRow: {
     flexDirection: 'row',
@@ -459,7 +476,11 @@ const styles = StyleSheet.create({
   },
   kpiTile: {
     flex: 1,
-    gap: 3,
+    gap: 2,
+  },
+  kpiNum: {
+    fontSize: 30,
+    lineHeight: 34,
   },
   blockCard: {
     gap: spacing.md,

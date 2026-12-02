@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
   Award,
   Flame,
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AgonText, HalftoneOverlay, SurfaceCard } from '@/components/ui';
+import { AgonText, SurfaceCard } from '@/components/ui';
 import type { LeagueType, PeriodFilter, ReactionType } from '@/domain/types';
 import {
   fetchAgoraFeedAndChallenges,
@@ -33,25 +34,29 @@ const PERIODS: Array<{ id: PeriodFilter; label: string }> = [
   { id: 'all', label: 'Geral' },
 ];
 
-const LEAGUES: Array<{ id: LeagueType; label: string; desc: string }> = [
+const LEAGUES: Array<{ id: LeagueType; label: string; shortLabel: string; desc: string }> = [
   {
     id: 'consistency',
     label: 'Consistência',
+    shortLabel: 'Constância',
     desc: 'Frequência real e semanas com a Chama acesa.',
   },
   {
     id: 'progression_pct',
     label: 'Progressão %',
+    shortLabel: 'Progr. %',
     desc: 'Evolução percentual de força (iniciantes e veteranos iguais).',
   },
   {
     id: 'valid_sets_volume',
     label: 'Séries Válidas',
+    shortLabel: 'Séries',
     desc: 'Volume efetivo em 0–1 RIR (aquecimentos excluídos).',
   },
   {
     id: 'pr_hunter',
     label: 'Recordes',
+    shortLabel: 'PRs',
     desc: 'Quantidade de marcos pessoais quebrados no período.',
   },
 ];
@@ -131,7 +136,7 @@ export default function AgoraScreen() {
         styles.container,
         {
           paddingTop: insets.top + spacing.lg,
-          paddingBottom: insets.bottom + 112,
+          paddingBottom: insets.bottom + spacing.xxl,
         },
       ]}
       showsVerticalScrollIndicator={false}
@@ -167,28 +172,29 @@ export default function AgoraScreen() {
         ) : null}
       </View>
 
-      {/* Editorial Crest */}
+      {/* Split Editorial Crest (Unobstructed Knight + Doric Column Art + Solid Ink Panel) */}
       <SurfaceCard padding={0} radius={radii.xl} style={styles.crestCard}>
-        <Image
-          source={odysseyAssets.mountedColumn}
-          style={StyleSheet.absoluteFill}
-          contentFit="cover"
-        />
-        <View
-          style={[
-            StyleSheet.absoluteFill,
-            { backgroundColor: theme.overlay.scrim },
-          ]}
-        />
-        <HalftoneOverlay opacity={0.05} />
-        <View style={styles.crestContent}>
-          <AgonText variant="eyebrow" tone="onDarkScrim">
+        <View style={styles.crestArtWindow}>
+          <Image
+            source={odysseyAssets.mountedColumn}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            contentPosition={{ top: '44%', left: '50%' }}
+          />
+          <LinearGradient
+            colors={['rgba(14, 23, 41, 0.04)', 'rgba(14, 23, 41, 0.25)', theme.bg.heroPanel]}
+            locations={[0, 0.58, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
+        <View style={[styles.crestContent, { backgroundColor: theme.bg.heroPanel }]}>
+          <AgonText variant="eyebrow" style={styles.heroEyebrow}>
             LIGA ATIVA · {activeLeagueMeta.label.toUpperCase()}
           </AgonText>
           <AgonText variant="title" tone="onDarkScrim" opticalAlign>
             4 Ligas Sem Viés de Carga Absoluta
           </AgonText>
-          <AgonText variant="caption" tone="onDarkScrim">
+          <AgonText variant="caption" style={styles.heroSub}>
             {activeLeagueMeta.desc}
           </AgonText>
         </View>
@@ -267,12 +273,8 @@ export default function AgoraScreen() {
         })}
       </View>
 
-      {/* 4 Fair League Chips */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.chipsRow}
-      >
+      {/* 4 Fair League Chips — Clean Single-Row Bar (Full Podium Visible Above Dock!) */}
+      <View style={styles.leagueRow}>
         {LEAGUES.map((item) => {
           const active = item.id === league;
           return (
@@ -283,7 +285,7 @@ export default function AgoraScreen() {
                 setLeague(item.id);
               }}
               style={[
-                styles.chip,
+                styles.leagueTile,
                 {
                   backgroundColor: active
                     ? theme.brand.cobalt
@@ -297,13 +299,14 @@ export default function AgoraScreen() {
               <AgonText
                 variant="caption"
                 tone={active ? 'onCobalt' : 'secondary'}
+                numberOfLines={1}
               >
-                {item.label}
+                {item.shortLabel}
               </AgonText>
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
 
       {/* Classical Podium */}
       <ClassicalPodium entries={entries} currentUserId={userId} />
@@ -503,13 +506,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   crestCard: {
-    minHeight: 156,
+    overflow: 'hidden',
+  },
+  crestArtWindow: {
+    height: 142,
   },
   crestContent: {
-    flex: 1,
-    padding: spacing.lg,
-    justifyContent: 'flex-end',
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.lg,
     gap: 4,
+  },
+  heroEyebrow: {
+    color: 'rgba(245, 242, 235, 0.68)',
+  },
+  heroSub: {
+    color: 'rgba(245, 242, 235, 0.78)',
   },
   challengeCard: {
     borderWidth: 1,
@@ -533,13 +545,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipsRow: {
-    gap: spacing.sm,
+  leagueRow: {
+    flexDirection: 'row',
+    gap: 6,
   },
-  chip: {
-    minHeight: 44,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.pill,
+  leagueTile: {
+    flex: 1,
+    minHeight: 38,
+    paddingHorizontal: 6,
+    borderRadius: radii.md,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

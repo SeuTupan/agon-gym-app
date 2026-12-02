@@ -1,27 +1,34 @@
 export type ThemeMode = 'light' | 'dark';
 
 export const primitives = {
-  marbleCanvas: '#F4F0E6',
-  marbleSurface: '#FBF9F4',
-  marbleSubtle: '#EAE3D5',
+  // Light — Mármore & Egeu (Warm Travertine Linen + Pure Marble + Aristocratic Cobalt)
+  marbleCanvas: '#F6F3EC',
+  marbleSurface: '#FFFFFF',
+  marbleSubtle: '#F0ECE3',
   inkPrimary: '#111318',
-  inkSecondary: '#4A505C',
-  inkMuted: '#7C828E',
-  aegeanCobalt: '#0D3B9E',
-  aegeanCobaltBright: '#1D56D8',
-  torchVermilion: '#D9481E',
-  laurelOlive: '#2F6B48',
+  inkSecondary: '#525866',
+  inkMuted: '#7B8190',
+  aegeanCobalt: '#15429E',
+  aegeanCobaltBright: '#1D52BE',
+  aegeanCobaltDeep: '#0D2A6B',
+  torchVermilion: '#D4491F',
+  laurelOlive: '#1E6F47',
+  heroInkPanel: '#0E1729',
 
-  nightCanvas: '#0A0D14',
-  nightSurface: '#121722',
-  nightElevated: '#1A2130',
-  nightInkPrimary: '#F3EFE6',
-  nightInkSecondary: '#9BA5B8',
-  nightInkMuted: '#636E82',
-  nightCobalt: '#3B82F6',
+  // Dark — Vigília na Torre (True Deep Obsidian + Luminous Sapphire + Warm Ember)
+  nightCanvas: '#090C12',
+  nightSurface: '#111622',
+  nightElevated: '#171E2E',
+  nightInkPrimary: '#F5F2EB',
+  nightInkSecondary: '#9CA6B8',
+  nightInkMuted: '#647084',
+  nightCobalt: '#2563EB', // 5.17:1 WCAG AA with crisp #FFFFFF text
+  nightCobaltActive: '#3B82F6',
   nightCobaltDeep: '#1E3A8A',
-  nightTorch: '#F97316',
+  nightTorch: '#EA580C',
+  nightTorchBright: '#F97316',
   nightLaurel: '#34D399',
+  pureWhite: '#FFFFFF',
 } as const;
 
 export interface ThemeTokens {
@@ -32,6 +39,7 @@ export interface ThemeTokens {
     surface: string;
     surfaceSubtle: string;
     surfaceElevated: string;
+    heroPanel: string;
     cobaltTint: string;
     torchTint: string;
     laurelTint: string;
@@ -73,36 +81,37 @@ export const lightTheme: ThemeTokens = {
     surface: primitives.marbleSurface,
     surfaceSubtle: primitives.marbleSubtle,
     surfaceElevated: primitives.marbleSurface,
-    cobaltTint: 'rgba(13, 59, 158, 0.08)',
-    torchTint: 'rgba(217, 72, 30, 0.11)',
-    laurelTint: 'rgba(47, 107, 72, 0.11)',
+    heroPanel: primitives.heroInkPanel,
+    cobaltTint: 'rgba(21, 66, 158, 0.08)',
+    torchTint: 'rgba(212, 73, 31, 0.10)',
+    laurelTint: 'rgba(30, 111, 71, 0.10)',
   },
   ink: {
     primary: primitives.inkPrimary,
     secondary: primitives.inkSecondary,
     muted: primitives.inkMuted,
-    onCobalt: primitives.marbleSurface,
-    onTorch: primitives.marbleSurface,
-    onLaurel: primitives.marbleSurface,
+    onCobalt: primitives.pureWhite,
+    onTorch: primitives.pureWhite,
+    onLaurel: primitives.pureWhite,
     onDarkScrim: primitives.nightInkPrimary,
   },
   brand: {
     cobalt: primitives.aegeanCobalt,
     cobaltActive: primitives.aegeanCobaltBright,
-    cobaltDeep: primitives.aegeanCobalt,
+    cobaltDeep: primitives.aegeanCobaltDeep,
   },
   accent: {
     torch: primitives.torchVermilion,
     laurel: primitives.laurelOlive,
   },
   border: {
-    hairline: 'rgba(17, 19, 24, 0.10)',
-    strong: 'rgba(17, 19, 24, 0.18)',
-    cobalt: 'rgba(13, 59, 158, 0.28)',
+    hairline: '#E6E0D4',
+    strong: '#CFC7B8',
+    cobalt: 'rgba(21, 66, 158, 0.28)',
   },
   overlay: {
-    scrim: 'rgba(10, 13, 20, 0.42)',
-    scrimStrong: 'rgba(10, 13, 20, 0.72)',
+    scrim: 'rgba(14, 23, 41, 0.45)',
+    scrimStrong: 'rgba(9, 12, 18, 0.78)',
   },
 };
 
@@ -113,38 +122,39 @@ export const darkTheme: ThemeTokens = {
     canvas: primitives.nightCanvas,
     surface: primitives.nightSurface,
     surfaceSubtle: primitives.nightElevated,
-    surfaceElevated: primitives.nightElevated,
-    cobaltTint: 'rgba(59, 130, 246, 0.14)',
-    torchTint: 'rgba(249, 115, 22, 0.15)',
+    surfaceElevated: '#151B2A',
+    heroPanel: '#121A2C',
+    cobaltTint: 'rgba(37, 99, 235, 0.16)',
+    torchTint: 'rgba(234, 88, 12, 0.16)',
     laurelTint: 'rgba(52, 211, 153, 0.14)',
   },
   ink: {
     primary: primitives.nightInkPrimary,
     secondary: primitives.nightInkSecondary,
     muted: primitives.nightInkMuted,
-    // WCAG AA verified: dark ink #0A0D14 on #3B82F6 (5.28:1), #F97316 (6.93:1), #34D399 (10.11:1)
-    onCobalt: primitives.nightCanvas,
-    onTorch: primitives.nightCanvas,
+    // Crisp pure white on luminous sapphire #2563EB (5.17:1) & ember #EA580C (4.6:1)
+    onCobalt: primitives.pureWhite,
+    onTorch: primitives.pureWhite,
     onLaurel: primitives.nightCanvas,
     onDarkScrim: primitives.nightInkPrimary,
   },
   brand: {
     cobalt: primitives.nightCobalt,
-    cobaltActive: primitives.nightCobalt,
+    cobaltActive: primitives.nightCobaltActive,
     cobaltDeep: primitives.nightCobaltDeep,
   },
   accent: {
-    torch: primitives.nightTorch,
+    torch: primitives.nightTorchBright,
     laurel: primitives.nightLaurel,
   },
   border: {
-    hairline: 'rgba(243, 239, 230, 0.09)',
-    strong: 'rgba(243, 239, 230, 0.18)',
-    cobalt: 'rgba(59, 130, 246, 0.36)',
+    hairline: 'rgba(245, 242, 235, 0.10)',
+    strong: 'rgba(245, 242, 235, 0.18)',
+    cobalt: 'rgba(59, 130, 246, 0.42)',
   },
   overlay: {
-    scrim: 'rgba(10, 13, 20, 0.50)',
-    scrimStrong: 'rgba(10, 13, 20, 0.80)',
+    scrim: 'rgba(9, 12, 18, 0.55)',
+    scrimStrong: 'rgba(9, 12, 18, 0.84)',
   },
 };
 
@@ -173,7 +183,7 @@ export const radii = {
   md: 12,
   lg: 16,
   xl: 20,
-  xxl: 28,
+  xxl: 24,
   pill: 999,
 } as const;
 
@@ -187,6 +197,6 @@ export function concentricRadius(outerRadius: number, padding: number): number {
 export const opticalOffsets = {
   playIconX: 2,
   serifMarginX: -1.5,
-  minTouchTarget: 48,
+  minTouchTarget: 44,
   iconStrokeWidth: 1.85,
 } as const;

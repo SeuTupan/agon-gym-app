@@ -9,9 +9,12 @@ import {
   View,
 } from 'react-native';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import {
   AlertCircle,
+  ArrowRight,
+  Flame,
   KeyRound,
   LogIn,
   ShieldCheck,
@@ -21,15 +24,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   AgonText,
-  getCardInnerRadius,
-  HalftoneOverlay,
   SurfaceCard,
   TactileButton,
 } from '@/components/ui';
 import { useAuthStore } from '@/features/auth/authStore';
 import { odysseyAssets } from '@/theme/assets';
 import { useTheme } from '@/theme/ThemeProvider';
-import { fontFamilies, opticalOffsets, radii, spacing } from '@/theme/tokens';
+import {
+  concentricRadius,
+  fontFamilies,
+  opticalOffsets,
+  radii,
+  spacing,
+} from '@/theme/tokens';
 
 type AuthMode = 'login' | 'signup';
 
@@ -50,7 +57,7 @@ export default function AuthScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const innerRadius = getCardInnerRadius(radii.xl, spacing.lg);
+  const innerRadius = concentricRadius(radii.xl, spacing.lg);
 
   const handleSubmit = async () => {
     setErrorMsg(null);
@@ -84,21 +91,33 @@ export default function AuthScreen() {
   const inputStyle = [
     styles.input,
     {
-      backgroundColor: theme.bg.surfaceSubtle,
+      backgroundColor: isDark ? theme.bg.canvas : '#FFFFFF',
       borderColor: theme.border.hairline,
       color: theme.ink.primary,
-      borderRadius: innerRadius,
+      borderRadius: radii.md,
     },
   ];
 
   return (
     <View style={[styles.root, { backgroundColor: theme.bg.canvas }]}>
-      <Image
-        source={odysseyAssets.coastalLithograph}
-        style={[StyleSheet.absoluteFill, { opacity: isDark ? 0.12 : 0.18 }]}
-        contentFit="cover"
-      />
-      <HalftoneOverlay opacity={0.04} />
+      {/* Bottom-Anchored Mediterranean Coastal Lithograph (ref_08 inspired) */}
+      <View pointerEvents="none" style={styles.horizonWrap}>
+        <Image
+          source={odysseyAssets.coastalLithograph}
+          style={[StyleSheet.absoluteFill, { opacity: isDark ? 0.22 : 0.72 }]}
+          contentFit="cover"
+          contentPosition="bottom"
+        />
+        <LinearGradient
+          colors={[
+            theme.bg.canvas,
+            isDark ? 'rgba(9, 12, 18, 0.72)' : 'rgba(246, 243, 236, 0.55)',
+            'transparent',
+          ]}
+          locations={[0, 0.42, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+      </View>
 
       <KeyboardAvoidingView
         style={styles.flex}
@@ -108,52 +127,56 @@ export default function AuthScreen() {
           contentContainerStyle={[
             styles.scrollContent,
             {
-              paddingTop: insets.top + spacing.xl,
+              paddingTop: insets.top + spacing.xxl,
               paddingBottom: insets.bottom + spacing.xxl,
             },
           ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Crest Header */}
+          {/* Embossed Heraldic Brand Crest */}
           <View style={styles.headerBlock}>
             <View
               style={[
-                styles.crestWrap,
+                styles.heraldicCrest,
                 {
-                  borderColor: theme.border.strong,
-                  backgroundColor: theme.bg.surface,
+                  borderColor: theme.brand.cobalt,
+                  backgroundColor: theme.bg.cobaltTint,
                 },
               ]}
             >
-              <Image
-                source={odysseyAssets.ditherKnight}
-                style={StyleSheet.absoluteFill}
-                contentFit="cover"
+              <Flame
+                size={24}
+                strokeWidth={1.9}
+                color={theme.brand.cobalt}
               />
             </View>
+
             <AgonText variant="eyebrow" tone="cobalt">
-              ARENA FECHADA · ODISSEIA LITOGRÁFICA
+              ODISSEIA · ARENA DE FORÇA
             </AgonText>
-            <AgonText variant="display" opticalAlign>
+
+            <AgonText
+              variant="display"
+              style={styles.brandTitle}
+            >
               AGÔN
             </AgonText>
-            <AgonText variant="caption" tone="secondary" style={styles.subtitle}>
-              Força, constância e competição justa entre amigos — 100% funcional
-              mesmo em Modo Avião.
+
+            <AgonText variant="body" tone="secondary" style={styles.subtitle}>
+              Disciplina clássica. Registro instantâneo, online ou em modo avião.
             </AgonText>
           </View>
 
-          {/* Main Auth Card */}
+          {/* Crisp Stationery Auth Card */}
           <SurfaceCard radius={radii.xl} padding={spacing.lg} style={styles.card}>
-            {/* Segmented Mode Toggle */}
+            {/* Refined Segmented Switch */}
             <View
               style={[
                 styles.segmentWrap,
                 {
                   backgroundColor: theme.bg.surfaceSubtle,
-                  borderColor: theme.border.hairline,
-                  borderRadius: innerRadius,
+                  borderRadius: radii.md,
                 },
               ]}
             >
@@ -165,7 +188,7 @@ export default function AuthScreen() {
                 style={[
                   styles.segmentBtn,
                   {
-                    borderRadius: Math.max(4, innerRadius - 4),
+                    borderRadius: radii.sm,
                     backgroundColor:
                       mode === 'login' ? theme.brand.cobalt : 'transparent',
                   },
@@ -194,7 +217,7 @@ export default function AuthScreen() {
                 style={[
                   styles.segmentBtn,
                   {
-                    borderRadius: Math.max(4, innerRadius - 4),
+                    borderRadius: radii.sm,
                     backgroundColor:
                       mode === 'signup' ? theme.brand.cobalt : 'transparent',
                   },
@@ -327,7 +350,7 @@ export default function AuthScreen() {
                     : 'Criar Conta com Convite'
               }
               disabled={submitting}
-              borderRadius={innerRadius}
+              borderRadius={radii.md}
               leftIcon={
                 <ShieldCheck
                   size={17}
@@ -342,31 +365,33 @@ export default function AuthScreen() {
             />
           </SurfaceCard>
 
-          {/* Offline-First Escape Hatch */}
-          <SurfaceCard
-            variant="subtle"
-            radius={radii.lg}
-            padding={spacing.md}
-            style={styles.offlineCard}
+          {/* Clean Inline Offline Pill (Lets Coastal Horizon Breathe) */}
+          <Pressable
+            onPress={handleOffline}
+            style={[
+              styles.offlinePill,
+              {
+                backgroundColor: isDark
+                  ? 'rgba(17, 22, 34, 0.86)'
+                  : 'rgba(255, 255, 255, 0.88)',
+                borderColor: theme.border.strong,
+              },
+            ]}
           >
-            <AgonText variant="caption" tone="secondary">
-              Sem sinal na academia? Seus 21 exercícios oficiais (Treino A e B)
-              já estão gravados no dispositivo.
-            </AgonText>
-            <TactileButton
-              variant="secondary"
-              label="Treinar Offline (Modo Local)"
-              borderRadius={radii.md}
-              leftIcon={
-                <WifiOff
-                  size={16}
-                  strokeWidth={opticalOffsets.iconStrokeWidth}
-                  color={theme.ink.primary}
-                />
-              }
-              onPress={handleOffline}
+            <WifiOff
+              size={15}
+              strokeWidth={opticalOffsets.iconStrokeWidth}
+              color={theme.brand.cobalt}
             />
-          </SurfaceCard>
+            <AgonText variant="bodyStrong" tone="primary">
+              Treinar Offline (Modo Local)
+            </AgonText>
+            <ArrowRight
+              size={15}
+              strokeWidth={opticalOffsets.iconStrokeWidth}
+              color={theme.ink.secondary}
+            />
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -380,6 +405,13 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
+  horizonWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: '38%',
+  },
   scrollContent: {
     paddingHorizontal: spacing.lg,
     gap: spacing.xl,
@@ -388,17 +420,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
   },
-  crestWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: radii.xl,
-    overflow: 'hidden',
-    borderWidth: 1,
+  heraldicCrest: {
+    width: 56,
+    height: 56,
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: spacing.xs,
+  },
+  brandTitle: {
+    fontSize: 44,
+    lineHeight: 48,
+    letterSpacing: -0.9,
   },
   subtitle: {
     textAlign: 'center',
-    maxWidth: 320,
+    maxWidth: 300,
   },
   card: {
     gap: spacing.md,
@@ -406,12 +444,11 @@ const styles = StyleSheet.create({
   segmentWrap: {
     flexDirection: 'row',
     padding: 4,
-    borderWidth: 1,
     gap: 4,
   },
   segmentBtn: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 42,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -421,7 +458,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   input: {
-    minHeight: opticalOffsets.minTouchTarget,
+    minHeight: 48,
     paddingHorizontal: spacing.md,
     borderWidth: 1,
     fontFamily: fontFamilies.uiMedium,
@@ -440,7 +477,14 @@ const styles = StyleSheet.create({
   submitBtn: {
     marginTop: spacing.xs,
   },
-  offlineCard: {
+  offlinePill: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    minHeight: 46,
+    borderRadius: radii.pill,
+    borderWidth: 1,
   },
 });
