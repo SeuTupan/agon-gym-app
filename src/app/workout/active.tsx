@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,13 +15,13 @@ import {
   ArrowLeftRight,
   ArrowUp,
   Check,
-  CheckCircle2,
   ChevronDown,
   Flame,
   Info,
   Minus,
+  MoreHorizontal,
   Plus,
-  Timer,
+  Repeat,
   Trash2,
   TrendingUp,
   Trophy,
@@ -28,13 +29,9 @@ import {
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import {
-  AgonText,
-  SurfaceCard,
-  TactileButton,
-} from '@/components/ui';
+import { AgonText, SurfaceCard, TactileButton } from '@/components/ui';
 import { getLocalExercises } from '@/data/localDb';
-import { formatLoadDisplay } from '@/domain/strengthMath';
+import { estimateKgFromLoad, formatLoadDisplay } from '@/domain/strengthMath';
 import type { Exercise, RirValue, SetType } from '@/domain/types';
 import { useAuthStore } from '@/features/auth/authStore';
 import { getSwapCandidatesForExercise } from '@/features/exercises/catalogFallback';
@@ -64,7 +61,7 @@ function formatElapsed(startedAtIso: string): string {
 }
 
 /**
- * Isolated elapsed timer so 1-second ticks NEVER re-render the exercise list or TextInputs!
+ * Isolated elapsed timer so 1-second ticks NEVER re-render the exercise list.
  */
 const WorkoutElapsedTicker = React.memo(function WorkoutElapsedTicker({
   startedAtIso,
@@ -82,7 +79,7 @@ const WorkoutElapsedTicker = React.memo(function WorkoutElapsedTicker({
   }, [startedAtIso]);
 
   return (
-    <AgonText variant="bodyStrong" tone="primary" tabular>
+    <AgonText variant="bodyStrong" tone="cobalt" tabular>
       {label}
     </AgonText>
   );
@@ -94,19 +91,15 @@ function parseLocaleNumber(text: string): number {
   return Number.isFinite(val) ? val : 0;
 }
 
-function nextRirValue(current: RirValue | null): RirValue {
-  if (current === null || current >= 2) return 0;
-  if (current === 0) return 1;
-  return 2;
-}
-
-function setTypeLabel(type: SetType, warmupLabel?: 'W1' | 'W2'): string {
-  if (type === 'W' && warmupLabel) return warmupLabel;
-  return type;
+function setTypeLabel(type: SetType, warmupLabel?: 'W1' | 'W2', index?: number): string {
+  if (type === 'W') return warmupLabel ?? 'W';
+  if (type === 'D') return 'D';
+  if (type === 'F') return 'F';
+  return String(index ?? 1);
 }
 
 export default function ActiveWorkoutScreen() {
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
@@ -123,7 +116,6 @@ export default function ActiveWorkoutScreen() {
   const insertAutoWarmup = useActiveWorkoutStore((s) => s.insertAutoWarmup);
   const moveExercise = useActiveWorkoutStore((s) => s.moveExercise);
   const swapExercise = useActiveWorkoutStore((s) => s.swapExercise);
-  const startRestTimer = useActiveWorkoutStore((s) => s.startRestTimer);
   const adjustRestTimer = useActiveWorkoutStore((s) => s.adjustRestTimer);
   const skipRestTimer = useActiveWorkoutStore((s) => s.skipRestTimer);
   const minimizeWorkout = useActiveWorkoutStore((s) => s.minimizeWorkout);
@@ -131,6 +123,12 @@ export default function ActiveWorkoutScreen() {
   const finishWorkout = useActiveWorkoutStore((s) => s.finishWorkout);
 
   const [finishing, setFinishing] = useState(false);
+  const [focusedSetKey, setFocusedSetKey] = useState<string | null>(null);
+  const [expandedNotes, setExpandedNotes] = useState<Record<string, boolean>>({});
+  const [menuExercise, setMenuExercise] = useState<{
+    item: ActiveExerciseItem;
+    index: number;
+  } | null>(null);
   const [techniqueExercise, setTechniqueExercise] =
     useState<ActiveExerciseItem | null>(null);
   const [swapTarget, setSwapTarget] = useState<ActiveExerciseItem | null>(null);
@@ -158,11 +156,21 @@ export default function ActiveWorkoutScreen() {
     );
   }
 
-  const completedValidSets = session.exercises.reduce(
-    (sum, ex) =>
-      sum + ex.sets.filter((s) => s.completed && s.setType !== 'W').length,
-    0
-  );
+  let completedValidSets = 0;
+  let totalVolumeKg = 0;
+  for (const ex of session.exercises) {
+    for (const s of ex.sets) {
+      if (s.completed && s.setType !== 'W') {
+        completedValidSets += 1;
+        totalVolumeKg +=
+          estimateKgFromLoad(
+            s.loadValue,
+            s.loadUnit,
+            ex.exercise.plateWeightEstimateKg
+          ) * s.reps;
+      }
+    }
+  }
 
   const restActive =
     session.restEndTimestampMs !== null &&
@@ -174,29 +182,32 @@ export default function ActiveWorkoutScreen() {
   };
 
   const handleDiscard = () => {
+    const doDiscard = () => {
+      discardWorkout();
+      router.replace('/(tabs)');
+    };
+    if (Platform.OS === 'web') {
+      doDiscard();
+      return;
+    }
     Alert.alert(
       'Descartar treino?',
       'As séries registradas nesta sessão serão removidas.',
       [
         { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Descartar',
-          style: 'destructive',
-          onPress: () => {
-            discardWorkout();
-            router.replace('/(tabs)');
-          },
-        },
+        { text: 'Descartar', style: 'destructive', onPress: doDiscard },
       ]
     );
   };
 
   const handleFinish = async () => {
     if (completedValidSets === 0) {
-      Alert.alert(
-        'Nenhuma série válida marcada',
-        'Marque ao menos 1 série concluída antes de gravar a Crônica do Treino.'
-      );
+      if (Platform.OS !== 'web') {
+        Alert.alert(
+          'Nenhuma série válida marcada',
+          'Marque ao menos 1 série concluída antes de finalizar.'
+        );
+      }
       return;
     }
     setFinishing(true);
@@ -216,7 +227,7 @@ export default function ActiveWorkoutScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: theme.bg.canvas }]}>
-      {/* Clean Grounded Top Header */}
+      {/* HEVY-CLEAN MINIMAL HEADER */}
       <View
         style={[
           styles.header,
@@ -230,82 +241,79 @@ export default function ActiveWorkoutScreen() {
         <Pressable
           accessibilityLabel="Minimizar treino"
           onPress={handleMinimize}
-          style={[
-            styles.iconBtn,
-            {
-              backgroundColor: theme.bg.surfaceSubtle,
-              borderColor: theme.border.hairline,
-            },
-          ]}
+          style={styles.headerBackBtn}
         >
           <ChevronDown
-            size={20}
+            size={22}
             strokeWidth={opticalOffsets.iconStrokeWidth}
             color={theme.ink.primary}
           />
         </Pressable>
 
-        <View style={styles.headerCenter}>
-          <AgonText variant="eyebrow" tone="cobalt" numberOfLines={1}>
-            {session.routineName.toUpperCase()}
-          </AgonText>
-          <View style={styles.headerStatsRow}>
-            <WorkoutElapsedTicker startedAtIso={session.startedAt} />
-            <AgonText variant="caption" tone="secondary" tabular>
-              · {completedValidSets}{' '}
-              {completedValidSets === 1 ? 'série válida' : 'séries válidas'}
-            </AgonText>
-          </View>
-        </View>
-
-        <Pressable
-          accessibilityLabel="Descartar treino"
-          onPress={handleDiscard}
-          style={[
-            styles.iconBtn,
-            {
-              backgroundColor: theme.bg.surfaceSubtle,
-              borderColor: theme.border.hairline,
-            },
-          ]}
-        >
-          <Trash2
-            size={17}
-            strokeWidth={opticalOffsets.iconStrokeWidth}
-            color={theme.ink.secondary}
-          />
-        </Pressable>
+        <AgonText variant="section" tone="primary" numberOfLines={1} style={styles.flex}>
+          {session.routineName}
+        </AgonText>
 
         <TactileButton
           variant="primary"
           label={finishing ? '...' : 'Finalizar'}
           disabled={finishing}
-          borderRadius={radii.md}
-          leftIcon={
-            <CheckCircle2
-              size={15}
-              strokeWidth={opticalOffsets.iconStrokeWidth}
-              color={theme.ink.onCobalt}
-            />
-          }
+          borderRadius={radii.pill}
           onPress={() => {
             void handleFinish();
           }}
-          style={styles.finishBtn}
+          style={styles.finishPill}
         />
       </View>
 
-      {/* Scrollable Exercise Cards */}
+      {/* HEVY LIVE TELEMETRY RIBBON (Duração | Volume | Séries) */}
+      <View
+        style={[
+          styles.telemetryBar,
+          {
+            backgroundColor: theme.bg.surface,
+            borderBottomColor: theme.border.hairline,
+          },
+        ]}
+      >
+        <View style={styles.telemetryCol}>
+          <AgonText variant="eyebrow" tone="muted">
+            DURAÇÃO
+          </AgonText>
+          <WorkoutElapsedTicker startedAtIso={session.startedAt} />
+        </View>
+        <View style={[styles.telemetryDiv, { backgroundColor: theme.border.hairline }]} />
+        <View style={styles.telemetryCol}>
+          <AgonText variant="eyebrow" tone="muted">
+            VOLUME
+          </AgonText>
+          <AgonText variant="bodyStrong" tone="primary" tabular>
+            {Math.round(totalVolumeKg).toLocaleString('pt-BR')} kg
+          </AgonText>
+        </View>
+        <View style={[styles.telemetryDiv, { backgroundColor: theme.border.hairline }]} />
+        <View style={styles.telemetryCol}>
+          <AgonText variant="eyebrow" tone="muted">
+            SÉRIES
+          </AgonText>
+          <AgonText variant="bodyStrong" tone="primary" tabular>
+            {completedValidSets}
+          </AgonText>
+        </View>
+      </View>
+
+      {/* SCROLLABLE HEVY-STYLE EXERCISE BLOCKS */}
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: insets.bottom + (restActive ? 132 : 48) },
+          { paddingBottom: insets.bottom + (restActive ? 120 : 48) },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         {session.exercises.map((ex, exIndex) => {
-          const hasWarmup = ex.sets.some((s) => s.setType === 'W');
+          const isNoteExpanded = Boolean(expandedNotes[ex.uid]);
+          let workingCounter = 0;
 
           return (
             <SurfaceCard
@@ -314,167 +322,70 @@ export default function ActiveWorkoutScreen() {
               padding={spacing.md}
               style={styles.exerciseCard}
             >
-              {/* Card Header: Crisp Classical Number Medallion + Title + Technique Info */}
+              {/* CLEAN EXERCISE HEADER: Real Photo + Bold Cobalt Title + Single `···` Menu */}
               <View style={styles.exerciseHeader}>
                 <Pressable
-                  accessibilityLabel={`Ver técnica de ${ex.exercise.namePt}`}
+                  accessibilityLabel={`Ver demonstração de ${ex.exercise.namePt}`}
                   onPress={() => setTechniqueExercise(ex)}
-                  style={[
-                    styles.orderMedallion,
-                    {
-                      backgroundColor: theme.bg.cobaltTint,
-                      borderColor: theme.border.cobalt,
-                    },
-                  ]}
                 >
-                  <AgonText variant="bodyStrong" tone="cobalt" tabular>
-                    {String(ex.sortOrder).padStart(2, '0')}
-                  </AgonText>
+                  <ExerciseMotionFigure
+                    animationAssetKey={ex.exercise.animationAssetKey}
+                    size={46}
+                    paused
+                  />
                 </Pressable>
 
-                <View style={styles.exerciseTitleBlock}>
-                  <AgonText variant="section" tone="primary" numberOfLines={2}>
+                <Pressable
+                  onPress={() => setTechniqueExercise(ex)}
+                  style={styles.exerciseTitleBlock}
+                >
+                  <AgonText
+                    variant="bodyStrong"
+                    tone="cobalt"
+                    numberOfLines={2}
+                    style={styles.exerciseNameText}
+                  >
                     {ex.exercise.namePt}
                   </AgonText>
                   <AgonText variant="caption" tone="secondary" tabular>
                     {ex.targetRepsMin}–{ex.targetRepsMax} reps
-                    {ex.isUnilateral ? '/lado' : ''} · {ex.restSeconds}s
-                  </AgonText>
-                </View>
-
-                <Pressable
-                  accessibilityLabel="Detalhes do exercício"
-                  onPress={() => setTechniqueExercise(ex)}
-                  style={[
-                    styles.miniIconBtn,
-                    {
-                      backgroundColor: theme.bg.surfaceSubtle,
-                      borderColor: theme.border.hairline,
-                    },
-                  ]}
-                >
-                  <Info
-                    size={16}
-                    strokeWidth={opticalOffsets.iconStrokeWidth}
-                    color={theme.brand.cobalt}
-                  />
-                </Pressable>
-              </View>
-
-              {/* Compact Utility Strip */}
-              <View style={styles.toolbarRow}>
-                <Pressable
-                  onPress={() => toggleExerciseUnit(ex.uid)}
-                  style={[
-                    styles.toolChip,
-                    {
-                      backgroundColor: theme.bg.cobaltTint,
-                      borderColor: theme.border.cobalt,
-                    },
-                  ]}
-                >
-                  <AgonText variant="caption" tone="cobalt">
-                    {ex.loadUnit === 'plates'
-                      ? 'Placas (+0,5)'
-                      : ex.loadUnit.toUpperCase()}
+                    {ex.isUnilateral ? '/lado' : ''} ·{' '}
+                    {ex.loadUnit === 'plates' ? 'Placas (+0,5)' : ex.loadUnit.toUpperCase()}
                   </AgonText>
                 </Pressable>
 
-                {!hasWarmup ? (
-                  <Pressable
-                    onPress={() => insertAutoWarmup(ex.uid)}
-                    style={[
-                      styles.toolChip,
-                      {
-                        backgroundColor: theme.bg.surfaceSubtle,
-                        borderColor: theme.border.hairline,
-                      },
-                    ]}
-                  >
-                    <Flame
-                      size={12}
-                      strokeWidth={opticalOffsets.iconStrokeWidth}
-                      color={theme.accent.torch}
-                    />
-                    <AgonText variant="caption" tone="primary">
-                      + W1/W2
-                    </AgonText>
-                  </Pressable>
-                ) : null}
-
                 <Pressable
-                  onPress={() => setSwapTarget(ex)}
-                  style={[
-                    styles.toolChip,
-                    {
-                      backgroundColor: theme.bg.surfaceSubtle,
-                      borderColor: theme.border.hairline,
-                    },
-                  ]}
+                  accessibilityLabel="Opções do exercício"
+                  onPress={() => setMenuExercise({ item: ex, index: exIndex })}
+                  style={styles.moreBtn}
                 >
-                  <ArrowLeftRight
-                    size={12}
+                  <MoreHorizontal
+                    size={20}
                     strokeWidth={opticalOffsets.iconStrokeWidth}
                     color={theme.ink.secondary}
                   />
-                  <AgonText variant="caption" tone="secondary">
-                    Trocar
-                  </AgonText>
                 </Pressable>
-
-                <View style={styles.reorderGroup}>
-                  <Pressable
-                    disabled={exIndex === 0}
-                    onPress={() => moveExercise(ex.uid, -1)}
-                    style={[
-                      styles.reorderBtn,
-                      {
-                        backgroundColor: theme.bg.surfaceSubtle,
-                        borderColor: theme.border.hairline,
-                        opacity: exIndex === 0 ? 0.35 : 1,
-                      },
-                    ]}
-                  >
-                    <ArrowUp
-                      size={13}
-                      strokeWidth={opticalOffsets.iconStrokeWidth}
-                      color={theme.ink.primary}
-                    />
-                  </Pressable>
-                  <Pressable
-                    disabled={exIndex === session.exercises.length - 1}
-                    onPress={() => moveExercise(ex.uid, 1)}
-                    style={[
-                      styles.reorderBtn,
-                      {
-                        backgroundColor: theme.bg.surfaceSubtle,
-                        borderColor: theme.border.hairline,
-                        opacity:
-                          exIndex === session.exercises.length - 1 ? 0.35 : 1,
-                      },
-                    ]}
-                  >
-                    <ArrowDown
-                      size={13}
-                      strokeWidth={opticalOffsets.iconStrokeWidth}
-                      color={theme.ink.primary}
-                    />
-                  </Pressable>
-                </View>
               </View>
 
-              {/* Editorial Left-Border Coaching Note (Zero Heavy Box) */}
+              {/* Subtle 1-Line Collapsible Coaching Note */}
               {ex.notesFixed ? (
-                <View
-                  style={[
-                    styles.noteBanner,
-                    { borderLeftColor: theme.brand.cobalt },
-                  ]}
+                <Pressable
+                  onPress={() =>
+                    setExpandedNotes((prev) => ({
+                      ...prev,
+                      [ex.uid]: !prev[ex.uid],
+                    }))
+                  }
+                  style={styles.noteLine}
                 >
-                  <AgonText variant="caption" tone="secondary">
+                  <AgonText
+                    variant="caption"
+                    tone="secondary"
+                    numberOfLines={isNoteExpanded ? undefined : 1}
+                  >
                     {ex.notesFixed}
                   </AgonText>
-                </View>
+                </Pressable>
               ) : null}
 
               {/* Progression Cue */}
@@ -482,14 +393,11 @@ export default function ActiveWorkoutScreen() {
                 <View
                   style={[
                     styles.progressionBanner,
-                    {
-                      backgroundColor: theme.bg.laurelTint,
-                      borderColor: theme.accent.laurel,
-                    },
+                    { backgroundColor: theme.bg.laurelTint },
                   ]}
                 >
                   <TrendingUp
-                    size={14}
+                    size={13}
                     strokeWidth={opticalOffsets.iconStrokeWidth}
                     color={theme.accent.laurel}
                   />
@@ -499,121 +407,105 @@ export default function ActiveWorkoutScreen() {
                 </View>
               ) : null}
 
-              {/* STRICT 5-COLUMN HEADER — Pixel-Aligned to Inputs Below */}
-              <View
-                style={[
-                  styles.setHeaderRow,
-                  { borderBottomColor: theme.border.hairline },
-                ]}
-              >
-                <AgonText
-                  variant="eyebrow"
-                  tone="secondary"
-                  style={styles.colType}
-                >
+              {/* HEVY-EXACT 5-COLUMN BORDERLESS TABLE HEADER */}
+              <View style={styles.tableHeader}>
+                <AgonText variant="eyebrow" tone="muted" style={styles.colSet}>
                   SÉRIE
                 </AgonText>
-                <AgonText
-                  variant="eyebrow"
-                  tone="secondary"
-                  style={styles.colLoad}
-                >
-                  CARGA ({ex.loadUnit === 'plates' ? 'PL' : ex.loadUnit.toUpperCase()})
+                <AgonText variant="eyebrow" tone="muted" style={styles.colPrev}>
+                  ANTERIOR
                 </AgonText>
-                <AgonText
-                  variant="eyebrow"
-                  tone="secondary"
-                  style={styles.colReps}
-                >
+                <AgonText variant="eyebrow" tone="muted" style={styles.colLoad}>
+                  {ex.loadUnit === 'plates' ? 'PLACAS' : ex.loadUnit.toUpperCase()}
+                </AgonText>
+                <AgonText variant="eyebrow" tone="muted" style={styles.colReps}>
                   REPS
                 </AgonText>
-                <AgonText
-                  variant="eyebrow"
-                  tone="secondary"
-                  style={styles.colRir}
-                >
-                  RIR
-                </AgonText>
-                <AgonText
-                  variant="eyebrow"
-                  tone="secondary"
-                  style={styles.colOk}
-                >
-                  OK
-                </AgonText>
+                <View style={styles.colCheck}>
+                  <Check size={13} strokeWidth={2.2} color={theme.ink.muted} />
+                </View>
               </View>
 
-              {/* Clean Hairline-Separated Set Rows (Zero Triple-Nested Borders, Zero Overflow!) */}
-              <View style={styles.setsList}>
+              {/* CLEAN HEVY SET ROWS */}
+              <View style={styles.rowsContainer}>
                 {ex.sets.map((row) => {
                   const isWarmup = row.setType === 'W';
+                  if (!isWarmup) workingCounter += 1;
+                  const rowKey = `${ex.uid}:${row.id}`;
+                  const isFocused = focusedSetKey === rowKey;
+
                   const rowBg = row.completed
                     ? row.isPr
                       ? theme.bg.torchTint
                       : theme.bg.laurelTint
                     : 'transparent';
 
+                  const prevText =
+                    row.ghostLoad !== null
+                      ? `${formatLoadDisplay(row.ghostLoad, row.loadUnit).replace(' pl', '')} × ${row.ghostReps ?? ex.targetRepsMin}`
+                      : '—';
+
                   return (
                     <View
                       key={row.id}
                       style={[
-                        styles.setRowWrap,
-                        {
-                          backgroundColor: rowBg,
-                          borderBottomColor: theme.border.hairline,
-                        },
+                        styles.setBlock,
+                        { backgroundColor: rowBg },
                       ]}
                     >
-                      <View style={styles.setRowMain}>
-                        {/* 1. TIPO (34px borderless micro-badge) */}
+                      <View style={styles.setRow}>
+                        {/* 1. SET BADGE (34px) */}
                         <Pressable
                           onPress={() => cycleSetType(ex.uid, row.id)}
-                          style={[
-                            styles.typePill,
-                            {
-                              backgroundColor: isWarmup
-                                ? theme.bg.torchTint
-                                : 'transparent',
-                            },
-                          ]}
+                          style={styles.colSet}
+                        >
+                          <View
+                            style={[
+                              styles.setBadge,
+                              {
+                                backgroundColor: isWarmup
+                                  ? theme.bg.torchTint
+                                  : 'transparent',
+                              },
+                            ]}
+                          >
+                            <AgonText
+                              variant="bodyStrong"
+                              tone={isWarmup ? 'torch' : 'primary'}
+                              tabular
+                            >
+                              {setTypeLabel(row.setType, row.warmupLabel, workingCounter)}
+                            </AgonText>
+                          </View>
+                        </Pressable>
+
+                        {/* 2. PREVIOUS (68px) */}
+                        <Pressable
+                          onPress={() =>
+                            setFocusedSetKey(isFocused ? null : rowKey)
+                          }
+                          style={styles.colPrev}
                         >
                           <AgonText
-                            variant="bodyStrong"
-                            tone={isWarmup ? 'torch' : 'secondary'}
+                            variant="caption"
+                            tone="muted"
                             tabular
+                            numberOfLines={1}
+                            style={styles.prevText}
                           >
-                            {setTypeLabel(row.setType, row.warmupLabel)}
+                            {prevText}
                           </AgonText>
                         </Pressable>
 
-                        {/* 2. CARGA STEPPER (Unified Recessed Stationery Surface) */}
-                        <View
-                          style={[
-                            styles.loadStepper,
-                            {
-                              backgroundColor: theme.bg.surfaceSubtle,
-                              borderColor: theme.border.hairline,
-                            },
-                          ]}
-                        >
-                          <Pressable
-                            accessibilityLabel="Diminuir carga"
-                            onPress={() => stepSetLoad(ex.uid, row.id, -1)}
-                            style={styles.stepBtn}
-                          >
-                            <Minus
-                              size={13}
-                              strokeWidth={2}
-                              color={theme.ink.secondary}
-                            />
-                          </Pressable>
-
+                        {/* 3. LOAD INPUT (flex: 1, clean pill, NO crammed +/-!) */}
+                        <View style={styles.colLoad}>
                           <TextInput
                             value={
                               Number.isInteger(row.loadValue)
                                 ? String(row.loadValue)
                                 : row.loadValue.toFixed(1).replace('.', ',')
                             }
+                            onFocus={() => setFocusedSetKey(rowKey)}
                             onChangeText={(txt) =>
                               updateSetLoad(
                                 ex.uid,
@@ -624,148 +516,151 @@ export default function ActiveWorkoutScreen() {
                             keyboardType="decimal-pad"
                             selectTextOnFocus
                             style={[
-                              styles.loadInput,
-                              { color: theme.ink.primary },
+                              styles.pillInput,
+                              {
+                                backgroundColor: theme.bg.surfaceSubtle,
+                                borderColor: isFocused
+                                  ? theme.brand.cobalt
+                                  : 'transparent',
+                                color: theme.ink.primary,
+                              },
                             ]}
                           />
-
-                          <Pressable
-                            accessibilityLabel="Aumentar carga"
-                            onPress={() => stepSetLoad(ex.uid, row.id, 1)}
-                            style={styles.stepBtn}
-                          >
-                            <Plus
-                              size={13}
-                              strokeWidth={2}
-                              color={theme.ink.secondary}
-                            />
-                          </Pressable>
                         </View>
 
-                        {/* 3. REPS (Unified Recessed Stationery Surface) */}
-                        <TextInput
-                          value={row.reps > 0 ? String(row.reps) : ''}
-                          onChangeText={(txt) =>
-                            updateSetReps(
-                              ex.uid,
-                              row.id,
-                              Math.round(parseLocaleNumber(txt))
-                            )
-                          }
-                          placeholder={String(ex.targetRepsMin)}
-                          placeholderTextColor={theme.ink.muted}
-                          keyboardType="number-pad"
-                          selectTextOnFocus
+                        {/* 4. REPS INPUT (60px, matching clean pill) */}
+                        <View style={styles.colReps}>
+                          <TextInput
+                            value={row.reps > 0 ? String(row.reps) : ''}
+                            onFocus={() => setFocusedSetKey(rowKey)}
+                            onChangeText={(txt) =>
+                              updateSetReps(
+                                ex.uid,
+                                row.id,
+                                Math.round(parseLocaleNumber(txt))
+                              )
+                            }
+                            placeholder={String(ex.targetRepsMin)}
+                            placeholderTextColor={theme.ink.muted}
+                            keyboardType="number-pad"
+                            selectTextOnFocus
+                            style={[
+                              styles.pillInput,
+                              {
+                                backgroundColor: theme.bg.surfaceSubtle,
+                                borderColor: isFocused
+                                  ? theme.brand.cobalt
+                                  : 'transparent',
+                                color: theme.ink.primary,
+                              },
+                            ]}
+                          />
+                        </View>
+
+                        {/* 5. CHECK SQUARE (38px) */}
+                        <View style={styles.colCheck}>
+                          <Pressable
+                            accessibilityLabel="Marcar série concluída"
+                            onPress={() => {
+                              setFocusedSetKey(null);
+                              toggleSetComplete(ex.uid, row.id);
+                            }}
+                            style={[
+                              styles.checkSquare,
+                              {
+                                backgroundColor: row.completed
+                                  ? row.isPr
+                                    ? theme.accent.torch
+                                    : theme.accent.laurel
+                                  : theme.bg.surfaceSubtle,
+                              },
+                            ]}
+                          >
+                            {row.completed && row.isPr ? (
+                              <Trophy
+                                size={15}
+                                strokeWidth={opticalOffsets.iconStrokeWidth}
+                                color={theme.ink.onTorch}
+                              />
+                            ) : (
+                              <Check
+                                size={16}
+                                strokeWidth={2.4}
+                                color={
+                                  row.completed
+                                    ? theme.ink.onLaurel
+                                    : theme.ink.muted
+                                }
+                              />
+                            )}
+                          </Pressable>
+                        </View>
+                      </View>
+
+                      {/* CONTEXTUAL QUICK-ADJUST STRIP (Appears ONLY on the Active Focused Row!) */}
+                      {isFocused ? (
+                        <View
                           style={[
-                            styles.repsInput,
+                            styles.quickStrip,
                             {
-                              color: theme.ink.primary,
                               backgroundColor: theme.bg.surfaceSubtle,
                               borderColor: theme.border.hairline,
                             },
                           ]}
-                        />
-
-                        {/* 4. RIR (38px) */}
-                        <Pressable
-                          disabled={isWarmup}
-                          onPress={() =>
-                            setSetRir(ex.uid, row.id, nextRirValue(row.rir))
-                          }
-                          style={[
-                            styles.rirPill,
-                            {
-                              backgroundColor: theme.bg.surfaceSubtle,
-                              borderColor:
-                                !isWarmup && row.rir === 0
-                                  ? theme.accent.torch
-                                  : theme.border.hairline,
-                              opacity: isWarmup ? 0.35 : 1,
-                            },
-                          ]}
                         >
-                          <AgonText
-                            variant="caption"
-                            tone={!isWarmup && row.rir === 0 ? 'torch' : 'primary'}
-                            tabular
+                          <Pressable
+                            onPress={() => stepSetLoad(ex.uid, row.id, -1)}
+                            style={[
+                              styles.quickStepBtn,
+                              { backgroundColor: theme.bg.surface },
+                            ]}
                           >
-                            {isWarmup
-                              ? '—'
-                              : row.rir === null
-                                ? '1'
-                                : row.rir >= 2
-                                  ? '2+'
-                                  : String(row.rir)}
-                          </AgonText>
-                        </Pressable>
-
-                        {/* 5. OK CHECK (40px) */}
-                        <Pressable
-                          accessibilityLabel="Marcar série concluída"
-                          onPress={() => toggleSetComplete(ex.uid, row.id)}
-                          style={[
-                            styles.checkBtn,
-                            {
-                              backgroundColor: row.completed
-                                ? row.isPr
-                                  ? theme.accent.torch
-                                  : theme.accent.laurel
-                                : theme.bg.surfaceSubtle,
-                              borderColor: row.completed
-                                ? 'transparent'
-                                : theme.border.strong,
-                            },
-                          ]}
-                        >
-                          {row.completed && row.isPr ? (
-                            <Trophy
-                              size={15}
-                              strokeWidth={opticalOffsets.iconStrokeWidth}
-                              color={theme.ink.onTorch}
-                            />
-                          ) : (
-                            <Check
-                              size={16}
-                              strokeWidth={2.25}
-                              color={
-                                row.completed
-                                  ? theme.ink.onLaurel
-                                  : theme.ink.secondary
-                              }
-                            />
-                          )}
-                        </Pressable>
-                      </View>
-
-                      {/* Whisper Subline: Ghost Previous / Warmup Cue / PR */}
-                      {row.ghostLoad !== null || row.isPr || row.warmupLabel ? (
-                        <View style={styles.setSubRow}>
-                          {row.warmupLabel ? (
-                            <AgonText variant="caption" tone="muted">
-                              {row.warmupLabel === 'W1'
-                                ? 'Aquecimento ~50% (6–8 reps)'
-                                : 'Potenciação ~80% (2–3 reps)'}
+                            <Minus size={12} strokeWidth={2.2} color={theme.ink.primary} />
+                            <AgonText variant="caption" tone="primary" tabular>
+                              {row.loadUnit === 'plates' ? '0,5' : '2'}
                             </AgonText>
-                          ) : row.ghostLoad !== null ? (
-                            <AgonText variant="caption" tone="muted" tabular>
-                              Anterior:{' '}
-                              {formatLoadDisplay(row.ghostLoad, row.loadUnit)} ×{' '}
-                              {row.ghostReps ?? ex.targetRepsMin}
-                            </AgonText>
-                          ) : (
-                            <View />
-                          )}
+                          </Pressable>
 
-                          {row.isPr ? (
-                            <View style={styles.prInline}>
-                              <Trophy
-                                size={11}
-                                strokeWidth={opticalOffsets.iconStrokeWidth}
-                                color={theme.accent.torch}
-                              />
-                              <AgonText variant="eyebrow" tone="torch">
-                                NOVO PR
-                              </AgonText>
+                          <Pressable
+                            onPress={() => stepSetLoad(ex.uid, row.id, 1)}
+                            style={[
+                              styles.quickStepBtn,
+                              { backgroundColor: theme.bg.surface },
+                            ]}
+                          >
+                            <Plus size={12} strokeWidth={2.2} color={theme.ink.primary} />
+                            <AgonText variant="caption" tone="primary" tabular>
+                              {row.loadUnit === 'plates' ? '0,5' : '2'}
+                            </AgonText>
+                          </Pressable>
+
+                          {!isWarmup ? (
+                            <View style={styles.rirGroup}>
+                              {([0, 1, 2] as RirValue[]).map((val) => {
+                                const selected = row.rir === val;
+                                return (
+                                  <Pressable
+                                    key={val}
+                                    onPress={() => setSetRir(ex.uid, row.id, val)}
+                                    style={[
+                                      styles.rirChip,
+                                      {
+                                        backgroundColor: selected
+                                          ? theme.brand.cobalt
+                                          : theme.bg.surface,
+                                      },
+                                    ]}
+                                  >
+                                    <AgonText
+                                      variant="caption"
+                                      tone={selected ? 'onCobalt' : 'secondary'}
+                                      tabular
+                                    >
+                                      {val === 2 ? '2+ RIR' : `${val} RIR`}
+                                    </AgonText>
+                                  </Pressable>
+                                );
+                              })}
                             </View>
                           ) : null}
                         </View>
@@ -775,38 +670,41 @@ export default function ActiveWorkoutScreen() {
                 })}
               </View>
 
-              {/* Card Footer */}
-              <View style={styles.cardFooterRow}>
-                <TactileButton
-                  variant="secondary"
-                  label="+ Série"
-                  borderRadius={radii.md}
-                  onPress={() => addSet(ex.uid)}
-                  style={styles.footerFlexBtn}
+              {/* SINGLE CLEAN FULL-WIDTH "+ Adicionar Série" BAR */}
+              <Pressable
+                onPress={() => addSet(ex.uid)}
+                style={[
+                  styles.addSetBar,
+                  { backgroundColor: theme.bg.surfaceSubtle },
+                ]}
+              >
+                <Plus
+                  size={15}
+                  strokeWidth={2.1}
+                  color={theme.ink.primary}
                 />
-                <TactileButton
-                  variant="ghost"
-                  label={`Descanso ${ex.restSeconds}s`}
-                  borderRadius={radii.md}
-                  leftIcon={
-                    <Timer
-                      size={14}
-                      strokeWidth={opticalOffsets.iconStrokeWidth}
-                      color={theme.brand.cobalt}
-                    />
-                  }
-                  onPress={() =>
-                    startRestTimer(ex.restSeconds, ex.exercise.namePt)
-                  }
-                  style={styles.footerFlexBtn}
-                />
-              </View>
+                <AgonText variant="bodyStrong" tone="primary">
+                  Adicionar Série
+                </AgonText>
+              </Pressable>
             </SurfaceCard>
           );
         })}
+
+        {/* Clean Discard Link at Bottom of Workout */}
+        <Pressable onPress={handleDiscard} style={styles.discardFooterBtn}>
+          <Trash2
+            size={15}
+            strokeWidth={opticalOffsets.iconStrokeWidth}
+            color={theme.accent.torch}
+          />
+          <AgonText variant="bodyStrong" tone="torch">
+            Descartar Treino
+          </AgonText>
+        </Pressable>
       </ScrollView>
 
-      {/* Docked Grounded Bottom Rest Timer Bar (Solid Canvas Apron — Zero Bleed Below!) */}
+      {/* GROUNDED BOTTOM REST BAR */}
       {restActive && session.restEndTimestampMs ? (
         <View
           style={[
@@ -829,7 +727,121 @@ export default function ActiveWorkoutScreen() {
         </View>
       ) : null}
 
-      {/* Technique & Muscle Map Modal (Animated Figure Runs ONLY Here!) */}
+      {/* EXERCISE OPTIONS ACTION SHEET (`···`) */}
+      <Modal
+        visible={menuExercise !== null}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setMenuExercise(null)}
+      >
+        <Pressable
+          onPress={() => setMenuExercise(null)}
+          style={[
+            styles.modalBackdrop,
+            { backgroundColor: theme.overlay.scrimStrong },
+          ]}
+        >
+          <SurfaceCard
+            radius={radii.xxl}
+            padding={spacing.lg}
+            style={styles.sheetCard}
+          >
+            {menuExercise ? (
+              <View style={styles.sheetList}>
+                <AgonText variant="section" tone="primary" style={styles.sheetTitle}>
+                  {menuExercise.item.exercise.namePt}
+                </AgonText>
+
+                <Pressable
+                  onPress={() => {
+                    const target = menuExercise.item;
+                    setMenuExercise(null);
+                    setTechniqueExercise(target);
+                  }}
+                  style={[styles.sheetRow, { borderTopColor: theme.border.hairline }]}
+                >
+                  <Info size={18} strokeWidth={1.85} color={theme.brand.cobalt} />
+                  <AgonText variant="bodyStrong" tone="primary">
+                    Ver Demonstração & Músculos
+                  </AgonText>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    toggleExerciseUnit(menuExercise.item.uid);
+                    setMenuExercise(null);
+                  }}
+                  style={[styles.sheetRow, { borderTopColor: theme.border.hairline }]}
+                >
+                  <Repeat size={18} strokeWidth={1.85} color={theme.brand.cobalt} />
+                  <AgonText variant="bodyStrong" tone="primary">
+                    Alternar Unidade ({menuExercise.item.loadUnit === 'plates' ? 'Placas → kg' : 'kg → Placas'})
+                  </AgonText>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    insertAutoWarmup(menuExercise.item.uid);
+                    setMenuExercise(null);
+                  }}
+                  style={[styles.sheetRow, { borderTopColor: theme.border.hairline }]}
+                >
+                  <Flame size={18} strokeWidth={1.85} color={theme.accent.torch} />
+                  <AgonText variant="bodyStrong" tone="primary">
+                    Gerar Aquecimento W1 (50%) e W2 (80%)
+                  </AgonText>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    const target = menuExercise.item;
+                    setMenuExercise(null);
+                    setSwapTarget(target);
+                  }}
+                  style={[styles.sheetRow, { borderTopColor: theme.border.hairline }]}
+                >
+                  <ArrowLeftRight size={18} strokeWidth={1.85} color={theme.ink.primary} />
+                  <AgonText variant="bodyStrong" tone="primary">
+                    Trocar Exercício (Máquina Ocupada)
+                  </AgonText>
+                </Pressable>
+
+                {menuExercise.index > 0 ? (
+                  <Pressable
+                    onPress={() => {
+                      moveExercise(menuExercise.item.uid, -1);
+                      setMenuExercise(null);
+                    }}
+                    style={[styles.sheetRow, { borderTopColor: theme.border.hairline }]}
+                  >
+                    <ArrowUp size={18} strokeWidth={1.85} color={theme.ink.secondary} />
+                    <AgonText variant="bodyStrong" tone="primary">
+                      Mover para Cima
+                    </AgonText>
+                  </Pressable>
+                ) : null}
+
+                {menuExercise.index < session.exercises.length - 1 ? (
+                  <Pressable
+                    onPress={() => {
+                      moveExercise(menuExercise.item.uid, 1);
+                      setMenuExercise(null);
+                    }}
+                    style={[styles.sheetRow, { borderTopColor: theme.border.hairline }]}
+                  >
+                    <ArrowDown size={18} strokeWidth={1.85} color={theme.ink.secondary} />
+                    <AgonText variant="bodyStrong" tone="primary">
+                      Mover para Baixo
+                    </AgonText>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+          </SurfaceCard>
+        </Pressable>
+      </Modal>
+
+      {/* REAL PHOTO DEMONSTRATION & MUSCLE MAP MODAL */}
       <Modal
         visible={techniqueExercise !== null}
         animationType="slide"
@@ -852,7 +864,7 @@ export default function ActiveWorkoutScreen() {
                 <View style={styles.modalHeader}>
                   <View style={styles.flex}>
                     <AgonText variant="eyebrow" tone="cobalt">
-                      EXECUÇÃO & ANATOMIA
+                      EXECUÇÃO REAL & ANATOMIA
                     </AgonText>
                     <AgonText variant="title" opticalAlign>
                       {techniqueExercise.exercise.namePt}
@@ -861,7 +873,7 @@ export default function ActiveWorkoutScreen() {
                   <Pressable
                     onPress={() => setTechniqueExercise(null)}
                     style={[
-                      styles.iconBtn,
+                      styles.closeBtn,
                       {
                         backgroundColor: theme.bg.surfaceSubtle,
                         borderColor: theme.border.hairline,
@@ -876,12 +888,12 @@ export default function ActiveWorkoutScreen() {
                   </Pressable>
                 </View>
 
-                <View style={styles.figureCenter}>
+                <View style={styles.demoViewerWrap}>
                   <ExerciseMotionFigure
                     animationAssetKey={
                       techniqueExercise.exercise.animationAssetKey
                     }
-                    size={168}
+                    size={212}
                     paused={false}
                   />
                 </View>
@@ -926,7 +938,7 @@ export default function ActiveWorkoutScreen() {
         </View>
       </Modal>
 
-      {/* Swap Busy Machine Modal */}
+      {/* SWAP BUSY MACHINE MODAL */}
       <Modal
         visible={swapTarget !== null}
         animationType="slide"
@@ -958,7 +970,7 @@ export default function ActiveWorkoutScreen() {
                   <Pressable
                     onPress={() => setSwapTarget(null)}
                     style={[
-                      styles.iconBtn,
+                      styles.closeBtn,
                       {
                         backgroundColor: theme.bg.surfaceSubtle,
                         borderColor: theme.border.hairline,
@@ -1037,33 +1049,38 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
     paddingBottom: spacing.sm,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  headerCenter: {
-    flex: 1,
-    gap: 2,
-  },
-  headerStatsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  iconBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: radii.md,
-    borderWidth: 1,
+  headerBackBtn: {
+    width: 38,
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  finishBtn: {
-    minHeight: 42,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+  finishPill: {
+    minHeight: 36,
+    paddingHorizontal: 18,
+    paddingVertical: 6,
+  },
+  telemetryBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: spacing.lg,
+    borderBottomWidth: 1,
+  },
+  telemetryCol: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+  },
+  telemetryDiv: {
+    width: 1,
+    height: 24,
   },
   scrollContent: {
     padding: spacing.md,
-    gap: spacing.lg,
+    gap: spacing.md,
   },
   exerciseCard: {
     gap: spacing.sm,
@@ -1077,74 +1094,42 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
-  orderMedallion: {
-    width: 40,
-    height: 40,
-    borderRadius: radii.pill,
-    borderWidth: 1,
+  exerciseNameText: {
+    fontSize: 16,
+    lineHeight: 20,
+  },
+  moreBtn: {
+    width: 38,
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  miniIconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  toolbarRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  toolChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    height: 32,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-  },
-  reorderGroup: {
-    flexDirection: 'row',
-    marginLeft: 'auto',
-    gap: 4,
-  },
-  reorderBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  noteBanner: {
-    borderLeftWidth: 2,
-    paddingLeft: spacing.sm,
+  noteLine: {
     paddingVertical: 2,
   },
   progressionBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.md,
-    borderWidth: 1,
+    gap: 6,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    borderRadius: radii.sm,
   },
-  setHeaderRow: {
+  tableHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingBottom: 6,
+    gap: 8,
     paddingTop: 4,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingBottom: 2,
   },
-  colType: {
-    width: 38,
+  colSet: {
+    width: 44,
+    alignItems: 'center',
+    textAlign: 'center',
+  },
+  colPrev: {
+    width: 60,
+    alignItems: 'center',
     textAlign: 'center',
   },
   colLoad: {
@@ -1152,111 +1137,99 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   colReps: {
-    width: 50,
+    width: 62,
     textAlign: 'center',
   },
-  colRir: {
+  colCheck: {
     width: 38,
-    textAlign: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  colOk: {
-    width: 40,
-    textAlign: 'center',
-  },
-  setsList: {
-    gap: 0,
-  },
-  setRowWrap: {
-    paddingVertical: 8,
-    paddingHorizontal: 2,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+  rowsContainer: {
     gap: 4,
-    borderRadius: radii.sm,
   },
-  setRowMain: {
+  setBlock: {
+    borderRadius: radii.md,
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+    gap: 6,
+  },
+  setRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  setBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: radii.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  prevText: {
+    textAlign: 'center',
+  },
+  pillInput: {
+    height: 38,
+    borderRadius: radii.sm,
+    borderWidth: 1.5,
+    textAlign: 'center',
+    fontFamily: fontFamilies.uiSemiBold,
+    fontSize: 15,
+    fontVariant: ['tabular-nums'],
+    paddingHorizontal: 4,
+  },
+  checkSquare: {
+    width: 36,
+    height: 36,
+    borderRadius: radii.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickStrip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    padding: 6,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    marginTop: 2,
   },
-  typePill: {
-    width: 38,
-    height: 40,
-    borderRadius: radii.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loadStepper: {
-    flex: 1,
-    height: 40,
+  quickStepBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 10,
+    height: 32,
     borderRadius: radii.sm,
-    borderWidth: 1,
-    overflow: 'hidden',
   },
-  stepBtn: {
-    width: 28,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loadInput: {
-    flex: 1,
-    minWidth: 32,
-    height: 40,
-    textAlign: 'center',
-    fontFamily: fontFamilies.uiSemiBold,
-    fontSize: 15,
-    fontVariant: ['tabular-nums'],
-    paddingHorizontal: 0,
-  },
-  repsInput: {
-    width: 50,
-    height: 40,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    textAlign: 'center',
-    fontFamily: fontFamilies.uiSemiBold,
-    fontSize: 15,
-    fontVariant: ['tabular-nums'],
-    paddingHorizontal: 0,
-  },
-  rirPill: {
-    width: 38,
-    height: 40,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  setSubRow: {
+  rirGroup: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingLeft: 44,
-    paddingRight: 4,
-  },
-  prInline: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    marginLeft: 'auto',
     gap: 4,
   },
-  cardFooterRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    marginTop: spacing.xs,
+  rirChip: {
+    paddingHorizontal: 8,
+    height: 32,
+    borderRadius: radii.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  footerFlexBtn: {
-    flex: 1,
-    minHeight: 42,
+  addSetBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 40,
+    borderRadius: radii.md,
+    marginTop: 4,
+  },
+  discardFooterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: spacing.md,
   },
   restDockBottom: {
     position: 'absolute',
@@ -1272,8 +1245,24 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     padding: spacing.md,
   },
+  sheetCard: {
+    gap: spacing.xs,
+  },
+  sheetList: {
+    gap: 2,
+  },
+  sheetTitle: {
+    marginBottom: spacing.sm,
+  },
+  sheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   modalCard: {
-    maxHeight: '84%',
+    maxHeight: '86%',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1281,8 +1270,15 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     marginBottom: spacing.md,
   },
-  figureCenter: {
+  closeBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: radii.pill,
+    borderWidth: 1,
     alignItems: 'center',
+    justifyContent: 'center',
+  },
+  demoViewerWrap: {
     marginBottom: spacing.md,
   },
   modalDesc: {

@@ -7,8 +7,6 @@ import { useRouter } from 'expo-router';
 import {
   ChevronDown,
   ChevronUp,
-  CloudCheck,
-  CloudOff,
   Flame,
   Play,
   Shield,
@@ -29,6 +27,7 @@ import {
 import { computeWeeklyStreak } from '@/domain/streakEngine';
 import type { RoutineWithExercises } from '@/domain/types';
 import { useAuthStore } from '@/features/auth/authStore';
+import { ExerciseMotionFigure } from '@/features/exercises/ExerciseMotionFigure';
 import { useActiveWorkoutStore } from '@/features/workout/activeWorkoutStore';
 import {
   type ApkUpdateCheckResult,
@@ -64,8 +63,6 @@ export default function TreinoScreen() {
   const router = useRouter();
   const userId = useAuthStore((s) => s.userId);
   const profile = useAuthStore((s) => s.profile);
-  const syncStatus = useAuthStore((s) => s.syncStatus);
-  const pendingSyncCount = useAuthStore((s) => s.pendingSyncCount);
   const activeSession = useActiveWorkoutStore((s) => s.session);
   const startWorkout = useActiveWorkoutStore((s) => s.startWorkout);
   const expandWorkout = useActiveWorkoutStore((s) => s.expandWorkout);
@@ -128,10 +125,8 @@ export default function TreinoScreen() {
 
   const streakLabel =
     streak && streak.currentStreakWeeks > 0
-      ? `CHAMA ACESA · ${streak.currentStreakWeeks} ${streak.currentStreakWeeks === 1 ? 'SEMANA' : 'SEMANAS'}`
+      ? `CHAMA ACESA · ${streak.currentStreakWeeks} SEM`
       : 'OFENSIVA · META 4X';
-
-  const isSynced = syncStatus === 'synced';
 
   return (
     <ScrollView
@@ -145,67 +140,34 @@ export default function TreinoScreen() {
       ]}
       showsVerticalScrollIndicator={false}
     >
-      {/* Top Editorial Header */}
+      {/* Clean Calm Luxury Header (Zero Debug/Local Pills!) */}
       <View style={styles.headerRow}>
         <View>
-          <AgonText variant="eyebrow" tone="secondary">
-            OFENSIVA SEMANAL · AGÔN
+          <AgonText variant="eyebrow" tone="cobalt">
+            AGÔN · ODISSEIA
           </AgonText>
           <AgonText variant="display" opticalAlign>
             Treino
           </AgonText>
         </View>
 
-        <View style={styles.headerPills}>
-          <View
-            style={[
-              styles.metaPill,
-              {
-                backgroundColor: theme.bg.surface,
-                borderColor: theme.border.hairline,
-              },
-            ]}
-          >
-            {isSynced ? (
-              <CloudCheck
-                size={14}
-                strokeWidth={opticalOffsets.iconStrokeWidth}
-                color={theme.accent.laurel}
-              />
-            ) : (
-              <CloudOff
-                size={14}
-                strokeWidth={opticalOffsets.iconStrokeWidth}
-                color={theme.ink.secondary}
-              />
-            )}
-            <AgonText variant="caption" tone="secondary">
-              {isSynced
-                ? 'Sync'
-                : pendingSyncCount > 0
-                  ? `${pendingSyncCount} pend.`
-                  : 'Local'}
-            </AgonText>
-          </View>
-
-          <View
-            style={[
-              styles.metaPill,
-              {
-                backgroundColor: theme.bg.surface,
-                borderColor: theme.border.hairline,
-              },
-            ]}
-          >
-            <Shield
-              size={14}
-              strokeWidth={opticalOffsets.iconStrokeWidth}
-              color={theme.brand.cobalt}
-            />
-            <AgonText variant="bodyStrong" tone="primary" tabular>
-              {recoveryShields}
-            </AgonText>
-          </View>
+        <View
+          style={[
+            styles.shieldPill,
+            {
+              backgroundColor: theme.bg.surface,
+              borderColor: theme.border.hairline,
+            },
+          ]}
+        >
+          <Shield
+            size={14}
+            strokeWidth={opticalOffsets.iconStrokeWidth}
+            color={theme.brand.cobalt}
+          />
+          <AgonText variant="bodyStrong" tone="primary" tabular>
+            {recoveryShields}
+          </AgonText>
         </View>
       </View>
 
@@ -234,9 +196,8 @@ export default function TreinoScreen() {
         />
       ) : null}
 
-      {/* SPLIT EDITORIAL HERO CARD — Unobstructed Art Window + Solid Deep Ink Panel */}
+      {/* COMMANDING EDITORIAL HERO CARD (Today's Workout) */}
       <SurfaceCard padding={0} radius={radii.xl} style={styles.heroCard}>
-        {/* Top Unobstructed Lithograph Window (ref_02 — anchored high to reveal blazing flame!) */}
         <View style={styles.heroArtWindow}>
           <Image
             source={odysseyAssets.torchTower}
@@ -245,7 +206,11 @@ export default function TreinoScreen() {
             contentPosition={{ top: '10%', left: '50%' }}
           />
           <LinearGradient
-            colors={['rgba(14, 23, 41, 0.04)', 'rgba(14, 23, 41, 0.22)', theme.bg.heroPanel]}
+            colors={[
+              'rgba(14, 23, 41, 0.04)',
+              'rgba(14, 23, 41, 0.22)',
+              theme.bg.heroPanel,
+            ]}
             locations={[0, 0.56, 1]}
             style={StyleSheet.absoluteFill}
           />
@@ -269,8 +234,12 @@ export default function TreinoScreen() {
           </View>
         </View>
 
-        {/* Solid Deep Aegean-Obsidian Typography & Action Zone (Zero Text Over Stone!) */}
-        <View style={[styles.heroInkFooter, { backgroundColor: theme.bg.heroPanel }]}>
+        <View
+          style={[
+            styles.heroInkFooter,
+            { backgroundColor: theme.bg.heroPanel },
+          ]}
+        >
           <View style={styles.heroTitleBlock}>
             <AgonText variant="eyebrow" style={styles.heroEyebrow}>
               {todayRoutine
@@ -360,123 +329,127 @@ export default function TreinoScreen() {
         </View>
       </SurfaceCard>
 
-      {/* Routines Section */}
+      {/* CLEAN GROUPED PROGRAM LIST (Zero Triple-Duplication!) */}
       <View style={styles.sectionHeader}>
         <AgonText variant="eyebrow" tone="secondary">
-          MINHAS ROTINAS · ANTERIOR / POSTERIOR 4X
+          PROGRAMA ANTERIOR / POSTERIOR
         </AgonText>
       </View>
 
-      <View style={styles.routineList}>
-        {routines.map((routine) => {
+      <SurfaceCard radius={radii.xl} padding={0}>
+        {routines.map((routine, rIdx) => {
           const isExpanded = expandedRoutineId === routine.id;
+          const isHeroRoutine = routine.id === todayRoutine?.id;
           return (
-            <SurfaceCard key={routine.id} radius={radii.xl} padding={spacing.lg}>
-              <View style={styles.routineRowHeader}>
+            <View
+              key={routine.id}
+              style={
+                rIdx > 0
+                  ? {
+                      borderTopWidth: StyleSheet.hairlineWidth,
+                      borderTopColor: theme.border.hairline,
+                    }
+                  : undefined
+              }
+            >
+              <View style={styles.programRow}>
                 <Pressable
                   onPress={() =>
                     setExpandedRoutineId(isExpanded ? null : routine.id)
                   }
-                  style={styles.routineTitleArea}
+                  style={styles.programRowLeft}
                 >
-                  <View style={styles.routineEyebrowRow}>
-                    <AgonText variant="eyebrow" tone="cobalt">
-                      {formatScheduledDays(routine.scheduledDays).toUpperCase()}
+                  <View
+                    style={[
+                      styles.codeBadge,
+                      {
+                        backgroundColor: isHeroRoutine
+                          ? theme.brand.cobalt
+                          : theme.bg.cobaltTint,
+                      },
+                    ]}
+                  >
+                    <AgonText
+                      variant="bodyStrong"
+                      tone={isHeroRoutine ? 'onCobalt' : 'cobalt'}
+                    >
+                      {routine.code}
                     </AgonText>
-                    {routine.updatedByAdminAt ? (
-                      <View
-                        style={[
-                          styles.adminBadge,
-                          {
-                            backgroundColor: theme.bg.cobaltTint,
-                            borderColor: theme.border.cobalt,
-                          },
-                        ]}
-                      >
+                  </View>
+
+                  <View style={styles.flex}>
+                    <View style={styles.programTitleRow}>
+                      <AgonText variant="bodyStrong" tone="primary">
+                        {routine.name}
+                      </AgonText>
+                      {routine.updatedByAdminAt ? (
                         <ShieldCheck
-                          size={11}
+                          size={13}
                           strokeWidth={opticalOffsets.iconStrokeWidth}
                           color={theme.brand.cobalt}
                         />
-                        <AgonText variant="caption" tone="cobalt">
-                          Admin
-                        </AgonText>
-                      </View>
-                    ) : null}
-                  </View>
-
-                  <AgonText variant="section" tone="primary">
-                    {routine.name}
-                  </AgonText>
-
-                  {routine.description ? (
-                    <AgonText
-                      variant="caption"
-                      tone="secondary"
-                      numberOfLines={2}
-                    >
-                      {routine.description}
+                      ) : null}
+                    </View>
+                    <AgonText variant="caption" tone="secondary" tabular>
+                      {formatScheduledDays(routine.scheduledDays)} ·{' '}
+                      {routine.exercises.length} ex · {routine.totalValidSets}{' '}
+                      séries
                     </AgonText>
+                  </View>
+                </Pressable>
+
+                <View style={styles.programRowActions}>
+                  {!isHeroRoutine ? (
+                    <Pressable
+                      accessibilityLabel={`Iniciar ${routine.name}`}
+                      onPress={() => handleLaunchRoutine(routine)}
+                      style={[
+                        styles.smallPlayBtn,
+                        { backgroundColor: theme.bg.cobaltTint },
+                      ]}
+                    >
+                      <Play
+                        size={14}
+                        strokeWidth={opticalOffsets.iconStrokeWidth}
+                        color={theme.brand.cobalt}
+                        fill={theme.brand.cobalt}
+                        style={{ marginLeft: 1 }}
+                      />
+                    </Pressable>
                   ) : null}
-                </Pressable>
 
-                {/* Crisp Inline Play CTA */}
-                <Pressable
-                  accessibilityLabel={`Iniciar ${routine.name}`}
-                  onPress={() => handleLaunchRoutine(routine)}
-                  style={[
-                    styles.inlinePlayBtn,
-                    { backgroundColor: theme.brand.cobalt },
-                  ]}
-                >
-                  <Play
-                    size={16}
-                    strokeWidth={opticalOffsets.iconStrokeWidth}
-                    color={theme.ink.onCobalt}
-                    fill={theme.ink.onCobalt}
-                    style={{ marginLeft: 2 }}
-                  />
-                </Pressable>
-              </View>
-
-              <Pressable
-                onPress={() =>
-                  setExpandedRoutineId(isExpanded ? null : routine.id)
-                }
-                style={[
-                  styles.routineFooter,
-                  { borderTopColor: theme.border.hairline },
-                ]}
-              >
-                <AgonText variant="caption" tone="primary" tabular>
-                  {routine.exercises.length} exercícios · {routine.totalValidSets}{' '}
-                  séries válidas
-                </AgonText>
-                <View style={styles.expandHint}>
-                  <AgonText variant="caption" tone="cobalt">
-                    {isExpanded ? 'Ocultar' : 'Ver ficha'}
-                  </AgonText>
-                  {isExpanded ? (
-                    <ChevronUp
-                      size={16}
-                      strokeWidth={opticalOffsets.iconStrokeWidth}
-                      color={theme.brand.cobalt}
-                    />
-                  ) : (
-                    <ChevronDown
-                      size={16}
-                      strokeWidth={opticalOffsets.iconStrokeWidth}
-                      color={theme.brand.cobalt}
-                    />
-                  )}
+                  <Pressable
+                    accessibilityLabel="Ver exercícios"
+                    onPress={() =>
+                      setExpandedRoutineId(isExpanded ? null : routine.id)
+                    }
+                    style={styles.chevronBtn}
+                  >
+                    {isExpanded ? (
+                      <ChevronUp
+                        size={18}
+                        strokeWidth={opticalOffsets.iconStrokeWidth}
+                        color={theme.ink.secondary}
+                      />
+                    ) : (
+                      <ChevronDown
+                        size={18}
+                        strokeWidth={opticalOffsets.iconStrokeWidth}
+                        color={theme.ink.secondary}
+                      />
+                    )}
+                  </Pressable>
                 </View>
-              </Pressable>
+              </View>
 
               {isExpanded ? (
                 <View
                   style={[
                     styles.exerciseList,
-                    { borderTopColor: theme.border.hairline },
+                    {
+                      borderTopColor: theme.border.hairline,
+                      backgroundColor: theme.bg.surfaceSubtle,
+                    },
                   ]}
                 >
                   {routine.exercises.map((item) => (
@@ -487,64 +460,38 @@ export default function TreinoScreen() {
                         { borderBottomColor: theme.border.hairline },
                       ]}
                     >
-                      <View style={styles.exerciseRowTop}>
-                        <AgonText variant="caption" tone="cobalt" tabular>
-                          {String(item.sortOrder).padStart(2, '0')}
-                        </AgonText>
+                      <ExerciseMotionFigure
+                        animationAssetKey={
+                          item.exercise?.animationAssetKey ?? 'fig_default'
+                        }
+                        size={38}
+                        paused
+                      />
+                      <View style={styles.flex}>
                         <AgonText
                           variant="bodyStrong"
                           tone="primary"
-                          style={styles.exerciseName}
+                          numberOfLines={1}
                         >
                           {item.exercise?.namePt ?? 'Exercício'}
                         </AgonText>
-                        <View
-                          style={[
-                            styles.unitChip,
-                            {
-                              backgroundColor: theme.bg.surfaceSubtle,
-                              borderColor: theme.border.hairline,
-                            },
-                          ]}
-                        >
-                          <AgonText variant="eyebrow" tone="secondary">
-                            {item.loadUnit === 'plates'
-                              ? 'PL'
-                              : item.loadUnit.toUpperCase()}
-                          </AgonText>
-                        </View>
-                      </View>
-
-                      <AgonText
-                        variant="caption"
-                        tone="secondary"
-                        tabular
-                        style={styles.exerciseMetaText}
-                      >
-                        {item.includeWarmup
-                          ? `W + ${item.targetSets}`
-                          : `${item.targetSets}`}{' '}
-                        séries · {item.targetRepsMin}–{item.targetRepsMax} reps
-                        {item.isUnilateral ? '/lado' : ''} · {item.restSeconds}s
-                      </AgonText>
-
-                      {item.notesFixed ? (
-                        <AgonText
-                          variant="caption"
-                          tone="secondary"
-                          style={styles.exerciseNoteText}
-                        >
-                          {item.notesFixed}
+                        <AgonText variant="caption" tone="secondary" tabular>
+                          {item.includeWarmup
+                            ? `W + ${item.targetSets}`
+                            : `${item.targetSets}`}{' '}
+                          séries · {item.targetRepsMin}–{item.targetRepsMax} reps
+                          {' · '}
+                          {item.loadUnit === 'plates' ? 'Placas' : 'kg'}
                         </AgonText>
-                      ) : null}
+                      </View>
                     </View>
                   ))}
                 </View>
               ) : null}
-            </SurfaceCard>
+            </View>
           );
         })}
-      </View>
+      </SurfaceCard>
     </ScrollView>
   );
 }
@@ -554,21 +501,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     gap: spacing.lg,
   },
+  flex: {
+    flex: 1,
+  },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
   },
-  headerPills: {
+  shieldPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-  },
-  metaPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
+    gap: 6,
+    paddingHorizontal: 13,
     height: 36,
     borderRadius: radii.pill,
     borderWidth: 1,
@@ -650,82 +595,58 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
     marginBottom: -spacing.sm,
   },
-  routineList: {
-    gap: spacing.md,
-  },
-  routineRowHeader: {
+  programRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-  },
-  routineTitleArea: {
-    flex: 1,
-    gap: 3,
-  },
-  routineEyebrowRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    padding: spacing.md,
     gap: spacing.sm,
   },
-  adminBadge: {
+  programRowLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  codeBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  programTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  programRowActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: radii.pill,
-    borderWidth: 1,
   },
-  inlinePlayBtn: {
-    width: 44,
-    height: 44,
+  smallPlayBtn: {
+    width: 34,
+    height: 34,
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  routineFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  chevronBtn: {
+    width: 34,
+    height: 34,
     alignItems: 'center',
-    marginTop: spacing.md,
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  expandHint: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
+    justifyContent: 'center',
   },
   exerciseList: {
-    marginTop: spacing.md,
-    paddingTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
     borderTopWidth: StyleSheet.hairlineWidth,
-    gap: spacing.sm,
   },
   exerciseRow: {
-    paddingBottom: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 4,
-  },
-  exerciseRowTop: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-  },
-  exerciseName: {
-    flex: 1,
-  },
-  unitChip: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-  },
-  exerciseMetaText: {
-    paddingLeft: 24,
-  },
-  exerciseNoteText: {
-    paddingLeft: 24,
-    opacity: 0.85,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
 });

@@ -8,6 +8,8 @@ export const odysseyAssets = {
   ditherKnight: require('../../assets/art/art_dither_knight.jpg'),
   halftoneClouds: require('../../assets/art/art_halftone_clouds.jpg'),
   coastalLithograph: require('../../assets/art/bg_coastal_lithograph.jpg'),
+  marbleArchway: require('../../assets/art/art_marble_archway.jpg'),
+  appIcon: require('../../assets/icon.png'),
 } as const;
 
 export type OdysseyAssetKey = keyof typeof odysseyAssets;

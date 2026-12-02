@@ -3,7 +3,7 @@
     "name": "AGÔN",
     "slug": "agon-gym-app",
     "scheme": "agon",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -28,14 +28,14 @@
     },
     "android": {
       "package": "com.agon.gym",
-      "versionCode": 2,
+      "versionCode": 3,
       "permissions": [
         "REQUEST_INSTALL_PACKAGES",
         "VIBRATE",
         "POST_NOTIFICATIONS"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#F4F0E6",
+        "backgroundColor": "#15429E",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"

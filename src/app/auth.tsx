@@ -14,7 +14,6 @@ import { useRouter } from 'expo-router';
 import {
   AlertCircle,
   ArrowRight,
-  Flame,
   KeyRound,
   LogIn,
   ShieldCheck,
@@ -134,21 +133,18 @@ export default function AuthScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Embossed Heraldic Brand Crest */}
+          {/* Bespoke Sculpted AGÔN App Emblem */}
           <View style={styles.headerBlock}>
             <View
               style={[
                 styles.heraldicCrest,
-                {
-                  borderColor: theme.brand.cobalt,
-                  backgroundColor: theme.bg.cobaltTint,
-                },
+                { borderColor: theme.border.strong },
               ]}
             >
-              <Flame
-                size={24}
-                strokeWidth={1.9}
-                color={theme.brand.cobalt}
+              <Image
+                source={odysseyAssets.appIcon}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
               />
             </View>
 
@@ -421,12 +417,11 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   heraldicCrest: {
-    width: 56,
-    height: 56,
-    borderRadius: radii.pill,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 64,
+    height: 64,
+    borderRadius: 18,
+    overflow: 'hidden',
+    borderWidth: 1,
     marginBottom: spacing.xs,
   },
   brandTitle: {

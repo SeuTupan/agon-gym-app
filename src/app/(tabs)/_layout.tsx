@@ -1,7 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Tabs, useRouter } from 'expo-router';
 import { CalendarRange, Dumbbell, Trophy, User } from 'lucide-react-native';
 
@@ -22,7 +21,10 @@ const TAB_META = [
   { name: 'profile', label: 'Perfil', Icon: User },
 ] as const;
 
-function UnifiedBottomDock({
+/**
+ * Apple-Design-Award Floating Capsule Navigation Dock.
+ */
+function FloatingCapsuleDock({
   state,
   emitter,
   navigateToTab,
@@ -45,27 +47,15 @@ function UnifiedBottomDock({
 
   return (
     <View
+      pointerEvents="box-none"
       style={[
-        styles.dockOuter,
+        styles.dockWrapper,
         {
-          backgroundColor: theme.bg.surface,
-          borderTopColor: theme.border.hairline,
-          paddingBottom: Math.max(insets.bottom, spacing.sm),
-          shadowColor: '#000',
-          shadowOpacity: isDark ? 0.32 : 0.07,
-          shadowRadius: 16,
-          shadowOffset: { width: 0, height: -4 },
-          elevation: 8,
+          backgroundColor: theme.bg.canvas,
+          paddingBottom: Math.max(insets.bottom, 10),
         },
       ]}
     >
-      {/* Smooth scroll-fade mask so cards dissolve gracefully above the dock */}
-      <LinearGradient
-        pointerEvents="none"
-        colors={['transparent', theme.bg.canvas]}
-        style={styles.topFadeMask}
-      />
-
       {activeSession && activeSession.isMinimized ? (
         <View style={styles.miniBarWrap}>
           <MinimizedWorkoutBar
@@ -83,7 +73,22 @@ function UnifiedBottomDock({
         </View>
       ) : null}
 
-      <View style={styles.bar}>
+      <View
+        style={[
+          styles.capsule,
+          {
+            backgroundColor: isDark ? '#121826' : '#0E1729',
+            borderColor: isDark
+              ? 'rgba(255, 255, 255, 0.10)'
+              : 'rgba(255, 255, 255, 0.08)',
+            shadowColor: '#000',
+            shadowOpacity: isDark ? 0.45 : 0.18,
+            shadowRadius: 20,
+            shadowOffset: { width: 0, height: 8 },
+            elevation: 10,
+          },
+        ]}
+      >
         {state.routes.map((route, index) => {
           const meta =
             TAB_META.find((t) => t.name === route.name) ?? TAB_META[0];
@@ -109,30 +114,26 @@ function UnifiedBottomDock({
               accessibilityState={isFocused ? { selected: true } : {}}
               accessibilityLabel={meta.label}
               onPress={onPress}
-              style={styles.tabItem}
+              style={[
+                styles.tabItem,
+                isFocused && {
+                  backgroundColor: theme.brand.cobalt,
+                },
+              ]}
             >
-              <View
-                style={[
-                  styles.iconPill,
-                  {
-                    backgroundColor: isFocused
-                      ? theme.bg.cobaltTint
-                      : 'transparent',
-                  },
-                ]}
-              >
-                <IconComponent
-                  size={20}
-                  strokeWidth={
-                    isFocused ? 2.15 : opticalOffsets.iconStrokeWidth
-                  }
-                  color={isFocused ? theme.brand.cobalt : theme.ink.secondary}
-                />
-              </View>
+              <IconComponent
+                size={18}
+                strokeWidth={isFocused ? 2.15 : opticalOffsets.iconStrokeWidth}
+                color={isFocused ? '#FFFFFF' : 'rgba(245, 242, 235, 0.60)'}
+              />
               <AgonText
                 variant="eyebrow"
-                tone={isFocused ? 'cobalt' : 'secondary'}
-                style={styles.tabLabel}
+                style={[
+                  styles.tabLabel,
+                  {
+                    color: isFocused ? '#FFFFFF' : 'rgba(245, 242, 235, 0.62)',
+                  },
+                ]}
               >
                 {meta.label}
               </AgonText>
@@ -151,7 +152,7 @@ export default function TabsLayout() {
         headerShown: false,
         animation: 'none',
       }}
-      tabBar={(props) => <UnifiedBottomDock {...props} />}
+      tabBar={(props) => <FloatingCapsuleDock {...props} />}
     >
       <Tabs.Screen name="index" options={{ title: 'Treino' }} />
       <Tabs.Screen name="agora" options={{ title: 'Ágora' }} />
@@ -162,41 +163,31 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
-  dockOuter: {
-    borderTopWidth: 1,
+  dockWrapper: {
+    paddingHorizontal: spacing.lg,
     paddingTop: spacing.xs,
-    position: 'relative',
-  },
-  topFadeMask: {
-    position: 'absolute',
-    top: -18,
-    left: 0,
-    right: 0,
-    height: 18,
+    gap: spacing.xs,
   },
   miniBarWrap: {
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.xs,
+    marginBottom: 2,
   },
-  bar: {
+  capsule: {
     flexDirection: 'row',
-    paddingHorizontal: spacing.sm,
-    gap: spacing.xs,
+    padding: 5,
+    borderRadius: 28,
+    borderWidth: 1,
+    gap: 4,
   },
   tabItem: {
     flex: 1,
-    minHeight: 52,
+    minHeight: 48,
+    borderRadius: 23,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
-  },
-  iconPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 4,
-    borderRadius: radii.pill,
+    gap: 2,
   },
   tabLabel: {
-    fontSize: 10,
-    letterSpacing: 0.7,
+    fontSize: 9.5,
+    letterSpacing: 0.6,
   },
 });
