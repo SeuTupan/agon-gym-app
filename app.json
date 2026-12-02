@@ -1,0 +1,53 @@
+﻿{
+  "expo": {
+    "name": "AGÔN",
+    "slug": "agon-gym-app",
+    "scheme": "agon",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-image",
+      "expo-font",
+      "expo-splash-screen"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.agon.gym",
+      "versionCode": 1,
+      "permissions": [
+        "REQUEST_INSTALL_PACKAGES"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#F4F0E6",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "owner": "agon-gym",
+    "extra": {
+      "githubRepo": "SeuTupan/agon-gym-app",
+      "eas": {
+        "projectId": "aa89860d-dfe4-447a-bbc4-737e935ca0d6"
+      }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/aa89860d-dfe4-447a-bbc4-737e935ca0d6"
+    }
+  }
+}
