@@ -8,3 +8,5 @@ export { getCardInnerRadius, SurfaceCard } from '@/components/ui/SurfaceCard';
 export type { SurfaceCardProps, SurfaceCardVariant } from '@/components/ui/SurfaceCard';
 export { TactileButton } from '@/components/ui/TactileButton';
 export type { TactileButtonProps, TactileButtonVariant } from '@/components/ui/TactileButton';
+export { UpdateBanner } from '@/components/ui/UpdateBanner';
+export type { UpdateBannerProps } from '@/components/ui/UpdateBanner';

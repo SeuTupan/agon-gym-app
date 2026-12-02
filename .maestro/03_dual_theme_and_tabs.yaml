@@ -1,0 +1,41 @@
+appId: com.agon.gym
+name: "03 - Dual Theme (Mármore & Egeu / Vigília na Torre) & Tabs"
+tags:
+  - navigation
+  - theme
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Treinar Offline (Modo Local)"
+    commands:
+      - tapOn: "Treinar Offline (Modo Local)"
+
+- extendedWaitUntil:
+    visible: "OFENSIVA SEMANAL · AGÔN"
+    timeout: 10000
+
+- tapOn: "Ágora"
+- assertVisible: "COMPETIÇÃO JUSTA ENTRE AMIGOS"
+- assertVisible: "Ágora"
+
+- tapOn: "Crônica"
+- assertVisible: "JORNADA, FREQUÊNCIA & PROGRESSO"
+- assertVisible: "Crônica"
+
+- tapOn: "Perfil"
+- assertVisible: "ATLETA, MEDIDAS & PREFERÊNCIAS"
+- assertVisible: "Perfil"
+
+- scrollUntilVisible:
+    element:
+      text: "Vigília na Torre"
+    direction: DOWN
+- tapOn: "Vigília na Torre"
+- assertVisible: ".*\\(DARK\\).*"
+
+- tapOn: "Mármore & Egeu"
+- assertVisible: ".*\\(LIGHT\\).*"
+
+- tapOn: "Treino"
+- assertVisible: "OFENSIVA SEMANAL · AGÔN"

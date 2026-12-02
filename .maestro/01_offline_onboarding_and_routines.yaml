@@ -1,0 +1,38 @@
+appId: com.agon.gym
+name: "01 - Offline Onboarding & Official Routines"
+tags:
+  - offline
+  - smoke
+  - routines
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "AGÔN"
+    timeout: 15000
+- assertVisible: "ARENA FECHADA · ODISSEIA LITOGRÁFICA"
+- assertVisible: "Treinar Offline (Modo Local)"
+- tapOn: "Treinar Offline (Modo Local)"
+
+- extendedWaitUntil:
+    visible: "OFENSIVA SEMANAL · AGÔN"
+    timeout: 10000
+- assertVisible: "Treino"
+- assertVisible: "Local"
+- assertVisible: "SEG"
+- assertVisible: "TER"
+- assertVisible: "QUI"
+- assertVisible: "SEX"
+
+- scrollUntilVisible:
+    element:
+      text: "TREINO A — ANTERIOR"
+    direction: DOWN
+- assertVisible: "10 exercícios"
+- scrollUntilVisible:
+    element:
+      text: "TREINO B — POSTERIOR"
+    direction: DOWN
+- assertVisible: "11 exercícios"
+- tapOn: "TREINO B — POSTERIOR"
+- assertVisible: "Peck Deck Invertido"

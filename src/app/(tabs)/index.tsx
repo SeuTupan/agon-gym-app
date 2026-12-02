@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
@@ -22,6 +22,7 @@ import {
   HalftoneOverlay,
   SurfaceCard,
   TactileButton,
+  UpdateBanner,
 } from '@/components/ui';
 import {
   getLocalCompletedSessionDates,
@@ -31,6 +32,15 @@ import { computeWeeklyStreak } from '@/domain/streakEngine';
 import type { RoutineWithExercises } from '@/domain/types';
 import { useAuthStore } from '@/features/auth/authStore';
 import { useActiveWorkoutStore } from '@/features/workout/activeWorkoutStore';
+import {
+  type ApkUpdateCheckResult,
+  checkGithubApkUpdate,
+  downloadAndInstallApk,
+} from '@/services/apkUpdater';
+import {
+  checkAndFetchOtaUpdate,
+  reloadToApplyOta,
+} from '@/services/otaUpdater';
 import { odysseyAssets } from '@/theme/assets';
 import { useTheme } from '@/theme/ThemeProvider';
 import { opticalOffsets, radii, spacing } from '@/theme/tokens';
@@ -76,6 +86,25 @@ export default function TreinoScreen() {
   const [expandedRoutineId, setExpandedRoutineId] = useState<string | null>(
     null
   );
+  const [otaReady, setOtaReady] = useState(false);
+  const [apkUpdate, setApkUpdate] = useState<ApkUpdateCheckResult | null>(null);
+  const [downloadPct, setDownloadPct] = useState<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const [otaRes, apkRes] = await Promise.all([
+        checkAndFetchOtaUpdate(),
+        checkGithubApkUpdate(),
+      ]);
+      if (!active) return;
+      if (otaRes.downloaded) setOtaReady(true);
+      if (apkRes.hasUpdate) setApkUpdate(apkRes);
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const weeklyGoal = profile?.weeklyGoal ?? 4;
   const recoveryShields = profile?.recoveryShields ?? 1;
@@ -181,6 +210,31 @@ export default function TreinoScreen() {
           </View>
         </View>
       </View>
+
+      {/* Silent Update Banner (OTA or GitHub APK) */}
+      {otaReady ? (
+        <UpdateBanner
+          kind="ota"
+          onAction={() => {
+            void reloadToApplyOta();
+          }}
+        />
+      ) : apkUpdate?.hasUpdate && apkUpdate.apkDownloadUrl ? (
+        <UpdateBanner
+          kind="apk"
+          versionLabel={apkUpdate.latestVersion}
+          downloadingPct={downloadPct}
+          onAction={() => {
+            if (!apkUpdate.apkDownloadUrl) return;
+            setDownloadPct(0);
+            void downloadAndInstallApk(
+              apkUpdate.apkDownloadUrl,
+              apkUpdate.apkName ?? 'agon-update.apk',
+              (pct) => setDownloadPct(pct)
+            ).finally(() => setDownloadPct(null));
+          }}
+        />
+      ) : null}
 
       {/* Chama da Torre Hero (ref_02) */}
       <SurfaceCard padding={0} radius={radii.xl} style={styles.heroCard}>

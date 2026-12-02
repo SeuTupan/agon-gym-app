@@ -1,10 +1,11 @@
-import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import React, { useState } from 'react';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import {
   CloudCheck,
   CloudOff,
+  Download,
   LogIn,
   LogOut,
   Moon,
@@ -21,8 +22,19 @@ import {
   HalftoneOverlay,
   SurfaceCard,
   TactileButton,
+  UpdateBanner,
 } from '@/components/ui';
 import { useAuthStore } from '@/features/auth/authStore';
+import {
+  type ApkUpdateCheckResult,
+  checkGithubApkUpdate,
+  downloadAndInstallApk,
+  getCurrentAppVersion,
+} from '@/services/apkUpdater';
+import {
+  checkAndFetchOtaUpdate,
+  reloadToApplyOta,
+} from '@/services/otaUpdater';
 import { odysseyAssets } from '@/theme/assets';
 import { useTheme } from '@/theme/ThemeProvider';
 import { opticalOffsets, radii, spacing } from '@/theme/tokens';
@@ -43,6 +55,52 @@ export default function ProfileScreen() {
   const innerRadius = getCardInnerRadius(radii.xl, spacing.lg);
   const isAdmin = profile?.role === 'admin';
   const isAuthenticated = status === 'authenticated';
+  const currentVersion = getCurrentAppVersion();
+
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [otaReady, setOtaReady] = useState(false);
+  const [apkUpdate, setApkUpdate] = useState<ApkUpdateCheckResult | null>(null);
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+  const [downloadPct, setDownloadPct] = useState<number | null>(null);
+
+  const handleCheckUpdates = async () => {
+    setCheckingUpdates(true);
+    setUpdateMsg(null);
+    try {
+      const [otaRes, apkRes] = await Promise.all([
+        checkAndFetchOtaUpdate(),
+        checkGithubApkUpdate(),
+      ]);
+      setOtaReady(otaRes.downloaded);
+      setApkUpdate(apkRes.hasUpdate ? apkRes : null);
+      if (otaRes.downloaded) {
+        setUpdateMsg('Atualização OTA pronta para aplicar.');
+      } else if (apkRes.hasUpdate) {
+        setUpdateMsg(`Nova versão nativa ${apkRes.latestVersion} disponível.`);
+      } else {
+        setUpdateMsg(`AGÔN v${currentVersion} já está atualizado.`);
+      }
+    } finally {
+      setCheckingUpdates(false);
+    }
+  };
+
+  const handleInstallApk = async () => {
+    if (!apkUpdate?.apkDownloadUrl) return;
+    setDownloadPct(0);
+    const res = await downloadAndInstallApk(
+      apkUpdate.apkDownloadUrl,
+      apkUpdate.apkName ?? 'agon-update.apk',
+      (pct) => setDownloadPct(pct)
+    );
+    setDownloadPct(null);
+    if (!res.ok) {
+      Alert.alert(
+        'Erro ao atualizar',
+        res.error ?? 'Não foi possível abrir o instalador.'
+      );
+    }
+  };
 
   const formattedSyncTime = lastSyncedAt
     ? new Date(lastSyncedAt).toLocaleTimeString('pt-BR', {
@@ -303,7 +361,7 @@ export default function ProfileScreen() {
             Versão nativa
           </AgonText>
           <AgonText variant="mono" tone="primary">
-            AGÔN v1.0.0 ({isDark ? 'DARK' : 'LIGHT'})
+            AGÔN v{currentVersion} ({isDark ? 'DARK' : 'LIGHT'})
           </AgonText>
         </View>
         <View style={styles.metaRow}>
@@ -314,6 +372,51 @@ export default function ProfileScreen() {
             com.agon.gym
           </AgonText>
         </View>
+
+        {updateMsg ? (
+          <AgonText variant="caption" tone="cobalt">
+            {updateMsg}
+          </AgonText>
+        ) : null}
+
+        {otaReady ? (
+          <UpdateBanner
+            kind="ota"
+            onAction={() => {
+              void reloadToApplyOta();
+            }}
+          />
+        ) : apkUpdate?.hasUpdate ? (
+          <UpdateBanner
+            kind="apk"
+            versionLabel={apkUpdate.latestVersion}
+            downloadingPct={downloadPct}
+            onAction={() => {
+              void handleInstallApk();
+            }}
+          />
+        ) : null}
+
+        <TactileButton
+          variant="secondary"
+          label={
+            checkingUpdates
+              ? 'Verificando OTA e APK...'
+              : 'Verificar Atualizações (OTA + APK)'
+          }
+          disabled={checkingUpdates}
+          borderRadius={innerRadius}
+          leftIcon={
+            <Download
+              size={15}
+              strokeWidth={opticalOffsets.iconStrokeWidth}
+              color={theme.brand.cobalt}
+            />
+          }
+          onPress={() => {
+            void handleCheckUpdates();
+          }}
+        />
       </SurfaceCard>
     </ScrollView>
   );

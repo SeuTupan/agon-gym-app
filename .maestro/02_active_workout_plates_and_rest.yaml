@@ -1,0 +1,42 @@
+appId: com.agon.gym
+name: "02 - Active Workout Plates (+0,5), Rest Pill & Chronicle"
+tags:
+  - workout
+  - plates
+  - rest-timer
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Treinar Offline (Modo Local)"
+    commands:
+      - tapOn: "Treinar Offline (Modo Local)"
+
+- extendedWaitUntil:
+    visible: "OFENSIVA SEMANAL · AGÔN"
+    timeout: 10000
+
+- tapOn: "Iniciar Treino .*"
+- extendedWaitUntil:
+    visible: "PLACAS \\(\\+0,5\\)"
+    timeout: 10000
+- assertVisible: "Finalizar"
+
+- tapOn:
+    text: "Aumentar carga"
+    index: 0
+- tapOn:
+    text: "Marcar série concluída"
+    index: 0
+
+- extendedWaitUntil:
+    visible: "DESCANSO"
+    timeout: 5000
+- tapOn: "DESCANSO"
+- assertVisible: "Reduzir 15 segundos"
+
+- tapOn: "Finalizar"
+- extendedWaitUntil:
+    visible: "CRÔNICA GRAVADA · ODISSEIA"
+    timeout: 10000
+- assertVisible: "SÉRIES VÁLIDAS"

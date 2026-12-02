@@ -1,0 +1,45 @@
+appId: com.agon.gym
+name: "04 - Private Body Measurements Log"
+tags:
+  - measurements
+  - offline
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Treinar Offline (Modo Local)"
+    commands:
+      - tapOn: "Treinar Offline (Modo Local)"
+
+- extendedWaitUntil:
+    visible: "OFENSIVA SEMANAL · AGÔN"
+    timeout: 10000
+
+- tapOn: "Perfil"
+- extendedWaitUntil:
+    visible: "Medidas Corporais & Fotos Privadas"
+    timeout: 5000
+- tapOn: "Medidas Corporais & Fotos Privadas"
+
+- extendedWaitUntil:
+    visible: "Medidas & Fotos"
+    timeout: 5000
+- assertVisible: "PRIVADO · APENAS VOCÊ VÊ"
+
+- tapOn: "78,5"
+- inputText: "78,5"
+- tapOn: "80"
+- inputText: "80"
+- hideKeyboard
+
+- scrollUntilVisible:
+    element:
+      text: "Registrar"
+    direction: DOWN
+- tapOn: "Registrar"
+
+- extendedWaitUntil:
+    visible: "Medidas salvas"
+    timeout: 5000
+- assertVisible: "Registro gravado com privacidade total."
+- tapOn: "OK"
