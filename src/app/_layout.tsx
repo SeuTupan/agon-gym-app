@@ -25,6 +25,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { queryClient } from '@/data/queryClient';
 import { isSupabaseConfigured, supabase } from '@/data/supabase';
 import { useAuthStore } from '@/features/auth/authStore';
+import { useActiveWorkoutStore } from '@/features/workout/activeWorkoutStore';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 
 void SplashScreen.preventAutoHideAsync();
@@ -38,6 +39,7 @@ function RootNavigator() {
 
   useEffect(() => {
     void bootstrapAuth();
+    useActiveWorkoutStore.getState().hydrateDraft();
 
     if (!isSupabaseConfigured()) return;
     const { data: listener } = supabase.auth.onAuthStateChange((event) => {
@@ -74,6 +76,18 @@ function RootNavigator() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="auth" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="workout/active"
+          options={{
+            headerShown: false,
+            presentation: 'fullScreenModal',
+            animation: 'slide_from_bottom',
+          }}
+        />
+        <Stack.Screen
+          name="workout/chronicle/[id]"
+          options={{ headerShown: false }}
+        />
       </Stack>
     </>
   );

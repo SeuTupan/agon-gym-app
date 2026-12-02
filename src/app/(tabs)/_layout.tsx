@@ -1,10 +1,12 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Tabs } from 'expo-router';
+import { Tabs, useRouter } from 'expo-router';
 import { CalendarRange, Dumbbell, Trophy, User } from 'lucide-react-native';
 
 import { AgonText } from '@/components/ui';
+import { useActiveWorkoutStore } from '@/features/workout/activeWorkoutStore';
+import { MinimizedWorkoutBar } from '@/features/workout/components/MinimizedWorkoutBar';
 import { useTheme } from '@/theme/ThemeProvider';
 import { concentricRadius, opticalOffsets, radii, spacing } from '@/theme/tokens';
 
@@ -23,12 +25,39 @@ const TAB_META = [
 
 function FloatingEditorialTabBar({ state, emitter, navigateToTab, insets }: CustomTabBarProps) {
   const { theme } = useTheme();
+  const router = useRouter();
+  const activeSession = useActiveWorkoutStore((s) => s.session);
+  const expandWorkout = useActiveWorkoutStore((s) => s.expandWorkout);
+
+  const completedSets = activeSession
+    ? activeSession.exercises.reduce(
+        (acc, ex) => acc + ex.sets.filter((st) => st.completed).length,
+        0
+      )
+    : 0;
+  const totalSets = activeSession
+    ? activeSession.exercises.reduce((acc, ex) => acc + ex.sets.length, 0)
+    : 0;
 
   return (
     <View
       pointerEvents="box-none"
       style={[styles.wrapper, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}
     >
+      {activeSession && activeSession.isMinimized ? (
+        <MinimizedWorkoutBar
+          routineCode={activeSession.routineCode}
+          routineName={activeSession.routineName}
+          startedAtIso={activeSession.startedAt}
+          completedSets={completedSets}
+          totalSets={totalSets}
+          restEndTimestampMs={activeSession.restEndTimestampMs}
+          onExpand={() => {
+            expandWorkout();
+            router.push('/workout/active');
+          }}
+        />
+      ) : null}
       <View
         style={[
           styles.bar,
@@ -114,6 +143,7 @@ const styles = StyleSheet.create({
     left: spacing.lg,
     right: spacing.lg,
     bottom: 0,
+    gap: spacing.sm,
   },
   bar: {
     flexDirection: 'row',

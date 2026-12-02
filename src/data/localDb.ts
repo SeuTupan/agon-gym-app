@@ -11,11 +11,14 @@ import type {
   LoadUnit,
   MuscleSlug,
   Profile,
+  RirValue,
   Routine,
   RoutineExercise,
   RoutineWithExercises,
+  SetType,
   SyncQueueItem,
   WorkoutSession,
+  WorkoutSet,
 } from '@/domain/types';
 
 let dbInstance: SQLite.SQLiteDatabase | null = null;
@@ -711,4 +714,311 @@ export function recordSyncError(id: number, errorMessage: string): void {
     'UPDATE sync_queue SET attempts = attempts + 1, last_error = ? WHERE id = ?',
     [errorMessage.slice(0, 400), id]
   );
+}
+
+export interface ExerciseLoggerHistory {
+  lastSessionSets: Array<{
+    loadValue: number;
+    loadUnit: LoadUnit;
+    reps: number;
+    rir: RirValue | null;
+  }>;
+  recentSessionsSets: Array<
+    Array<{ loadValue: number; reps: number; rir: number | null }>
+  >;
+  allHistoryValidSets: Array<{ loadValue: number; reps: number }>;
+}
+
+interface RawHistorySetRow {
+  session_id: string;
+  load_value: number;
+  load_unit: string;
+  reps: number;
+  rir: number | null;
+  started_at: string;
+}
+
+export function getExerciseHistoryForLogger(
+  exerciseId: string,
+  userId?: string | null
+): ExerciseLoggerHistory {
+  initializeLocalDatabase();
+  const db = getDb();
+
+  const rows = userId
+    ? db.getAllSync<RawHistorySetRow>(
+        `SELECT ws.session_id, ws.load_value, ws.load_unit, ws.reps, ws.rir, s.started_at
+         FROM local_workout_sets ws
+         INNER JOIN local_workout_sessions s ON s.id = ws.session_id
+         WHERE ws.exercise_id = ? AND ws.set_type != 'W' AND s.user_id = ? AND s.ended_at IS NOT NULL
+         ORDER BY s.started_at DESC, ws.set_order ASC
+         LIMIT 250`,
+        [exerciseId, userId]
+      )
+    : db.getAllSync<RawHistorySetRow>(
+        `SELECT ws.session_id, ws.load_value, ws.load_unit, ws.reps, ws.rir, s.started_at
+         FROM local_workout_sets ws
+         INNER JOIN local_workout_sessions s ON s.id = ws.session_id
+         WHERE ws.exercise_id = ? AND ws.set_type != 'W' AND s.ended_at IS NOT NULL
+         ORDER BY s.started_at DESC, ws.set_order ASC
+         LIMIT 250`,
+        [exerciseId]
+      );
+
+  const groupedBySession = new Map<string, RawHistorySetRow[]>();
+  const sessionOrder: string[] = [];
+
+  for (const row of rows) {
+    let list = groupedBySession.get(row.session_id);
+    if (!list) {
+      list = [];
+      groupedBySession.set(row.session_id, list);
+      sessionOrder.push(row.session_id);
+    }
+    list.push(row);
+  }
+
+  const lastSessionId = sessionOrder[0];
+  const lastSessionSets = (lastSessionId ? groupedBySession.get(lastSessionId) ?? [] : []).map(
+    (r) => ({
+      loadValue: r.load_value,
+      loadUnit: r.load_unit as LoadUnit,
+      reps: r.reps,
+      rir: r.rir !== null ? (r.rir as RirValue) : null,
+    })
+  );
+
+  const recentSessionsSets = sessionOrder.slice(0, 2).map((sid) =>
+    (groupedBySession.get(sid) ?? []).map((r) => ({
+      loadValue: r.load_value,
+      reps: r.reps,
+      rir: r.rir,
+    }))
+  );
+
+  const allHistoryValidSets = rows.map((r) => ({
+    loadValue: r.load_value,
+    reps: r.reps,
+  }));
+
+  return {
+    lastSessionSets,
+    recentSessionsSets,
+    allHistoryValidSets,
+  };
+}
+
+export function saveCompletedWorkoutSession(
+  session: WorkoutSession,
+  sets: WorkoutSet[],
+  enqueueForRemoteSync = true
+): void {
+  initializeLocalDatabase();
+  const db = getDb();
+
+  db.withTransactionSync(() => {
+    db.runSync(
+      `INSERT OR REPLACE INTO local_workout_sessions (
+        id, user_id, routine_id, routine_name_snapshot, routine_code_snapshot,
+        started_at, ended_at, duration_seconds, total_volume_kg,
+        total_valid_sets, pr_count, notes, is_recovery_shield,
+        created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        session.id,
+        session.userId,
+        session.routineId,
+        session.routineNameSnapshot,
+        session.routineCodeSnapshot,
+        session.startedAt,
+        session.endedAt,
+        session.durationSeconds,
+        session.totalVolumeKg,
+        session.totalValidSets,
+        session.prCount,
+        session.notes,
+        session.isRecoveryShield ? 1 : 0,
+        session.createdAt,
+        session.updatedAt,
+      ]
+    );
+
+    for (const st of sets) {
+      db.runSync(
+        `INSERT OR REPLACE INTO local_workout_sets (
+          id, session_id, exercise_id, exercise_order, set_order,
+          set_type, load_value, load_unit, estimated_kg, reps,
+          rir, is_pr, completed_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          st.id,
+          st.sessionId,
+          st.exerciseId,
+          st.exerciseOrder,
+          st.setOrder,
+          st.setType,
+          st.loadValue,
+          st.loadUnit,
+          st.estimatedKg,
+          st.reps,
+          st.rir,
+          st.isPr ? 1 : 0,
+          st.completedAt,
+        ]
+      );
+    }
+
+    if (enqueueForRemoteSync) {
+      const nowIso = new Date().toISOString();
+      db.runSync(
+        `INSERT INTO sync_queue (table_name, operation, record_id, payload_json, attempts, created_at)
+         VALUES ('workout_sessions', 'upsert', ?, ?, 0, ?)`,
+        [
+          session.id,
+          JSON.stringify({
+            id: session.id,
+            user_id: session.userId,
+            routine_id: session.routineId,
+            routine_name_snapshot: session.routineNameSnapshot,
+            routine_code_snapshot: session.routineCodeSnapshot,
+            started_at: session.startedAt,
+            ended_at: session.endedAt,
+            duration_seconds: session.durationSeconds,
+            total_volume_kg: session.totalVolumeKg,
+            total_valid_sets: session.totalValidSets,
+            pr_count: session.prCount,
+            notes: session.notes,
+            is_recovery_shield: session.isRecoveryShield,
+          }),
+          nowIso,
+        ]
+      );
+
+      for (const st of sets) {
+        db.runSync(
+          `INSERT INTO sync_queue (table_name, operation, record_id, payload_json, attempts, created_at)
+           VALUES ('workout_sets', 'upsert', ?, ?, 0, ?)`,
+          [
+            st.id,
+            JSON.stringify({
+              id: st.id,
+              session_id: st.sessionId,
+              exercise_id: st.exerciseId,
+              exercise_order: st.exerciseOrder,
+              set_order: st.setOrder,
+              set_type: st.setType,
+              load_value: st.loadValue,
+              load_unit: st.loadUnit,
+              estimated_kg: st.estimatedKg,
+              reps: st.reps,
+              rir: st.rir,
+              is_pr: st.isPr,
+              completed_at: st.completedAt,
+            }),
+            nowIso,
+          ]
+        );
+      }
+    }
+  });
+}
+
+interface RawSessionDetailRow {
+  id: string;
+  user_id: string;
+  routine_id: string | null;
+  routine_name_snapshot: string;
+  routine_code_snapshot: string;
+  started_at: string;
+  ended_at: string | null;
+  duration_seconds: number;
+  total_volume_kg: number;
+  total_valid_sets: number;
+  pr_count: number;
+  notes: string | null;
+  is_recovery_shield: number;
+  created_at: string;
+  updated_at: string;
+}
+
+interface RawSetDetailRow {
+  id: string;
+  session_id: string;
+  exercise_id: string;
+  exercise_order: number;
+  set_order: number;
+  set_type: string;
+  load_value: number;
+  load_unit: string;
+  estimated_kg: number | null;
+  reps: number;
+  rir: number | null;
+  is_pr: number;
+  completed_at: string;
+}
+
+export interface WorkoutSessionDetails {
+  session: WorkoutSession;
+  sets: Array<WorkoutSet & { exercise?: Exercise }>;
+}
+
+export function getWorkoutSessionDetails(
+  sessionId: string
+): WorkoutSessionDetails | null {
+  initializeLocalDatabase();
+  const db = getDb();
+
+  const row = db.getFirstSync<RawSessionDetailRow>(
+    'SELECT * FROM local_workout_sessions WHERE id = ?',
+    [sessionId]
+  );
+  if (!row) return null;
+
+  const setRows = db.getAllSync<RawSetDetailRow>(
+    `SELECT * FROM local_workout_sets
+     WHERE session_id = ?
+     ORDER BY exercise_order ASC, set_order ASC`,
+    [sessionId]
+  );
+
+  const exercisesById = new Map<string, Exercise>(
+    getLocalExercises().map((e) => [e.id, e])
+  );
+
+  const session: WorkoutSession = {
+    id: row.id,
+    userId: row.user_id,
+    routineId: row.routine_id,
+    routineNameSnapshot: row.routine_name_snapshot,
+    routineCodeSnapshot: row.routine_code_snapshot,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+    durationSeconds: row.duration_seconds,
+    totalVolumeKg: row.total_volume_kg,
+    totalValidSets: row.total_valid_sets,
+    prCount: row.pr_count,
+    notes: row.notes,
+    isRecoveryShield: row.is_recovery_shield === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+
+  const sets = setRows.map((st) => ({
+    id: st.id,
+    sessionId: st.session_id,
+    exerciseId: st.exercise_id,
+    exerciseOrder: st.exercise_order,
+    setOrder: st.set_order,
+    setType: st.set_type as SetType,
+    loadValue: st.load_value,
+    loadUnit: st.load_unit as LoadUnit,
+    estimatedKg: st.estimated_kg,
+    reps: st.reps,
+    rir: st.rir !== null ? (st.rir as RirValue) : null,
+    isPr: st.is_pr === 1,
+    completedAt: st.completed_at,
+    exercise: exercisesById.get(st.exercise_id),
+  }));
+
+  return { session, sets };
 }

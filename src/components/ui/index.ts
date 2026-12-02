@@ -2,6 +2,8 @@ export { AgonText } from '@/components/ui/AgonText';
 export type { AgonTextProps, AgonTextTone, AgonTextVariant } from '@/components/ui/AgonText';
 export { HalftoneOverlay } from '@/components/ui/HalftoneOverlay';
 export type { HalftoneOverlayProps } from '@/components/ui/HalftoneOverlay';
+export { RollingNumberTicker } from '@/components/ui/RollingNumberTicker';
+export type { RollingNumberTickerProps } from '@/components/ui/RollingNumberTicker';
 export { getCardInnerRadius, SurfaceCard } from '@/components/ui/SurfaceCard';
 export type { SurfaceCardProps, SurfaceCardVariant } from '@/components/ui/SurfaceCard';
 export { TactileButton } from '@/components/ui/TactileButton';

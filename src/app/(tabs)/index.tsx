@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
 import {
   ChevronDown,
   ChevronUp,
@@ -29,6 +30,7 @@ import {
 import { computeWeeklyStreak } from '@/domain/streakEngine';
 import type { RoutineWithExercises } from '@/domain/types';
 import { useAuthStore } from '@/features/auth/authStore';
+import { useActiveWorkoutStore } from '@/features/workout/activeWorkoutStore';
 import { odysseyAssets } from '@/theme/assets';
 import { useTheme } from '@/theme/ThemeProvider';
 import { opticalOffsets, radii, spacing } from '@/theme/tokens';
@@ -51,10 +53,25 @@ function formatScheduledDays(days: number[]): string {
 export default function TreinoScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const userId = useAuthStore((s) => s.userId);
   const profile = useAuthStore((s) => s.profile);
   const syncStatus = useAuthStore((s) => s.syncStatus);
   const pendingSyncCount = useAuthStore((s) => s.pendingSyncCount);
+  const activeSession = useActiveWorkoutStore((s) => s.session);
+  const startWorkout = useActiveWorkoutStore((s) => s.startWorkout);
+  const expandWorkout = useActiveWorkoutStore((s) => s.expandWorkout);
+
+  const handleLaunchRoutine = (routine: RoutineWithExercises | undefined) => {
+    if (activeSession) {
+      expandWorkout();
+      router.push('/workout/active');
+      return;
+    }
+    if (!routine) return;
+    startWorkout(routine, userId);
+    router.push('/workout/active');
+  };
 
   const [expandedRoutineId, setExpandedRoutineId] = useState<string | null>(
     null
@@ -263,7 +280,11 @@ export default function TreinoScreen() {
 
             <TactileButton
               variant="primary"
-              label={`Iniciar Treino ${todayRoutine?.code ?? 'A'}`}
+              label={
+                activeSession
+                  ? `Retomar Treino ${activeSession.routineCode}`
+                  : `Iniciar Treino ${todayRoutine?.code ?? 'A'}`
+              }
               borderRadius={heroInnerRadius}
               opticalOffsetX={opticalOffsets.playIconX}
               leftIcon={
@@ -274,12 +295,7 @@ export default function TreinoScreen() {
                   fill={theme.ink.onCobalt}
                 />
               }
-              onPress={() => {
-                // Active workout logger launches in Sprint 3
-                if (todayRoutine) {
-                  setExpandedRoutineId(todayRoutine.id);
-                }
-              }}
+              onPress={() => handleLaunchRoutine(todayRoutine)}
               style={styles.startBtn}
             />
           </View>
@@ -377,6 +393,23 @@ export default function TreinoScreen() {
                   </AgonText>
                 </View>
               </Pressable>
+
+              <TactileButton
+                variant="secondary"
+                label={`Iniciar ${routine.name}`}
+                borderRadius={getCardInnerRadius(radii.xl, spacing.lg)}
+                opticalOffsetX={opticalOffsets.playIconX}
+                leftIcon={
+                  <Play
+                    size={15}
+                    strokeWidth={opticalOffsets.iconStrokeWidth}
+                    color={theme.brand.cobalt}
+                    fill={theme.brand.cobalt}
+                  />
+                }
+                onPress={() => handleLaunchRoutine(routine)}
+                style={{ marginTop: spacing.md }}
+              />
 
               {isExpanded ? (
                 <View
